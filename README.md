@@ -56,8 +56,6 @@ For the authors of the drafts and for wallet developers who will have to impleme
 3. measurements of what the proposal costs a scanning wallet;
 4. a list of findings, each tied to a line of the draft and to a test or a measurement
    ([`FINDINGS.md`](FINDINGS.md)).
-5. an argument about the unlinkability of diversified keys, with its assumptions stated
-   ([`docs/notes/`](docs/notes/README.md)).
 
 It contributes to the Zcash ecosystem as protocol work and security research. It does not send
 transactions: the drafts do not yet assign the transaction-format identifiers or activation
@@ -77,11 +75,11 @@ for CI in [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md).
 | F-02 | A sender can easily make a ciphertext that the note decryption accepts and only Xiphos's final check rejects. An implementation that skips that check passes every honest-sender test; six test vectors here tell the two apart. | `confirmed` |
 | F-03 | The outgoing viewing key cannot recover a hybrid note: `C^out` is built as before and no longer contains enough. Is that intended? An experimental `C^out` 32 bytes longer restores it. | `confirmed` |
 | F-04 | A receiver whose Xiphos half belongs to another diversifier yields a payment the recipient's wallet rejects after decrypting it in full; the sender cannot tell. No 992-byte string is an invalid Xiphos public key, so the check the draft asks for has nothing to reject. | `confirmed` |
-| F-05 | Xiphos adds about 30 µs to a failed trial decryption. Doing what the draft requires of a failed trial — the work of a successful one — adds about 850 µs more with the existing code, 520 to 560 µs with one note commitment. Today a failed trial takes 60 to 95 µs, depending on which code computes it; against the same classical code the model is 14 times, or 10 with one commitment (development machine; [`TABLE.md`](docs/measurements/TABLE.md) has every recorded one). | `measured` |
+| F-05 | Xiphos adds 29 µs (i5-8300H) and 22 µs (CI) to a failed trial decryption. Doing what the draft requires of a failed trial — the work of a successful one — adds about 800 µs more with the existing code, about 515 µs with one note commitment. Today a failed trial takes 53 to 88 µs, depending on which code computes it; against the same classical code the model is 13 times, or 9 with one commitment. | `measured` |
 | F-06 | Under Valgrind taint tracking, this implementation of Xiphos shows no secret-dependent branch or memory access. The note-decryption steps the draft places inside the closure show 36, in the code wallets use today, including Sinsemilla's table lookup. | `measured` |
 | F-07 | Sharing the ciphertext hash between viewing keys, which the draft says "remains to be measured", saves 7% of a decapsulation. | `measured` |
 | F-08 | A Unified Address holding only a hybrid receiver is 1,700 characters; a conventional Orchard one is 106. | `confirmed` |
-| U-12 | **Question to the authors, not a finding.** If the note checks run after Xiphos's validation instead of inside the closure, a failed trial costs the conventional trial plus Xiphos and nothing more (about 100 µs instead of about 950), and the two cases that must be indistinguishable are: same work, no report under Valgrind, less than a microsecond apart. Implemented and measured here as an experiment; **not analysed for security**. | `hypothesis` |
+| U-12 | **Question to the authors, not a finding.** If the note checks run after Xiphos's validation instead of inside the closure, a failed trial costs the conventional trial plus Xiphos and nothing more (101 µs and 88 µs instead of 919 and 884), and the two cases that must be indistinguishable are: same work, no report under Valgrind, the same time to within measurement noise. Implemented and measured here as an experiment; **not analysed for security**. | `hypothesis` |
 
 ### Status
 

@@ -18,7 +18,7 @@ Each directory is one machine and contains:
 |---|---|
 | `dev-vm/` | virtualised x86-64, 2 vCPUs of an Intel Xeon at 2.10 GHz; the machine the code was developed on |
 | `runner-i5-8300h/` | Intel Core i5-8300H laptop, Docker `ubuntu:24.04` under WSL2 |
-| `ci-ubuntu-24.04/` | GitHub Actions hosted runner `ubuntu-24.04` (Intel Xeon Platinum 8370C at the time), from the artifacts of one CI run |
+| `ci-ubuntu-24.04/` | GitHub Actions hosted runner `ubuntu-24.04` (an AMD EPYC 9V74 at the time; the hosted runner's CPU varies from run to run), from the artifacts of one CI run |
 
 To record a run of your own:
 
