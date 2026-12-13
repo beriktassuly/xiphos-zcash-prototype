@@ -1,0 +1,22 @@
+# Variable-latency instructions that are known to operate on PUBLIC data.
+#
+# Format:  category | symbol substring | why the operands are public
+#
+# Each line is a security claim. A hit is only safe if the *operands* cannot depend on secret
+# data; the scanner sees instructions, not dataflow, so it cannot check that for you. Before
+# adding a line, read the source and convince yourself, then say here what convinced you.
+#
+# Symbols are v0 mangling as llvm-objdump demangles it, which is what scan-instrs.py pins the
+# builds to. Note the shape for an inherent method: `<Type>::method`, not `Type::method`. Copy the
+# symbol from a FAIL report rather than writing it out, and if a line ever stops matching, the
+# scan fails loudly with the symbol it did see.
+
+# `core`'s Zip adapter divides to compute a shortest-of-two length. The operands are slice
+# lengths, which are fixed by the parameter set. The module path matches both `Zip::new` and
+# `TrustedRandomAccessNoCoerce::size`, which are the two that show up.
+int-div | core::iter::adapters::zip | slice lengths, fixed by the parameter set
+
+# `core`'s ChunksExactMut, instantiated in `rand_core` (`SeedableRng::seed_from_u64`), divides the
+# slice length by the chunk size for a size hint. Both are fixed by the seed type, not secret. Only
+# the size-optimized x86-64-v3 build emits it.
+int-div | core::slice::iter::ChunksExactMut | slice length and chunk size, fixed by the seed type

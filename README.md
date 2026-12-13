@@ -1,0 +1,167 @@
+# xiphos-zcash-prototype
+
+An independent implementation, test vectors and measurements for two draft ZIPs:
+**"Xiphos: Diversifiable Kopis"** and **"Full Post-Quantum Privacy"**
+([zcash/zips PR #1499](https://github.com/zcash/zips/pull/1499), commit
+[`b31d2534`](https://github.com/zcash/zips/tree/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips)).
+
+> **Research prototype. No security claim.** The drafts themselves state that Xiphos and the
+> hybrid KDF have not been analysed. Nothing here touches a network or real funds, and no key
+> in this repository protects anything.
+
+> **Work in progress.** This README describes the repository as it is at the current commit.
+> The table in [Status](#status) says exactly what exists today and what does not.
+
+## 1. Project and team
+
+| | |
+|---|---|
+| Project | xiphos-zcash-prototype |
+| Team | Mukhammedali Beriktassuly (solo) |
+| Event | Zcash Build Day, Astana, 19 December 2026 |
+| Category | VI. Developer Tools & Infrastructure |
+| Licence | MIT OR Apache-2.0 for everything written here; third-party material is listed in [`THIRD-PARTY.md`](THIRD-PARTY.md) |
+
+## 2. Problem and solution
+
+### The problem
+
+A Zcash shielded note is delivered to its recipient by encrypting it on chain under a key
+agreed with elliptic-curve Diffie-Hellman. The draft "Full Post-Quantum Privacy" explains the
+consequence: if a recipient's address is known to an adversary who can break discrete
+logarithms, that adversary can recover the incoming viewing key and see the payments to that
+address
+([`draft-str4d-full-pq-privacy.md:74-81`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L74-L81)).
+The chain is public and permanent, so this includes payments made today.
+
+The drafts propose a fix: hybrid note encryption that adds a post-quantum KEM, *Xiphos*, built
+on the Kopis KEM and extended so that one secret key serves many diversified addresses.
+
+The drafts are explicit about what is missing:
+
+* there is no reference implementation
+  ([`draft-str4d-xiphos.md:496`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L496),
+  [`draft-str4d-full-pq-privacy.md:506-508`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L506-L508));
+* independent test vectors are asked for
+  ([`draft-str4d-full-pq-privacy.md:515-516`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L515-L516));
+* the security analysis is "TBD"
+  ([`draft-str4d-xiphos.md:338-340`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L338-L340)),
+  and one cost is described as something that "remains to be measured"
+  ([`draft-str4d-xiphos.md:419`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L419)).
+
+### What this project contributes
+
+For the authors of the drafts and for wallet developers who will have to implement them:
+
+1. an implementation written from the draft text alone, so that ambiguities and omissions show
+   up as concrete questions;
+2. machine-readable test vectors, including vectors that a correct implementation must reject;
+3. measurements of what the proposal costs a scanning wallet;
+4. a list of findings, each tied to a line of the draft and to a test or a measurement
+   ([`FINDINGS.md`](FINDINGS.md)).
+
+It contributes to the Zcash ecosystem as protocol work and security research. It does not send
+transactions: the drafts do not yet assign the transaction-format identifiers or activation
+heights that would make that possible
+([`draft-str4d-full-pq-privacy.md:447-448`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L447-L448)).
+
+### Status
+
+| Part | State at this commit |
+|---|---|
+| Kopis KEM underneath Xiphos: vendored `kopis-rs`, checked against two independent sets of known-answer vectors (upstream's and C2SP/CCTV's), all three parameter sets | **done** |
+| Reproducible build: pinned toolchain, lockfiles, vendored-code integrity check, CI | **done** |
+| Baselines for Kopis only: constant-time check under Valgrind, Kopis-768 benchmark | **done** (`make kopis-ct`, `make kopis-bench`) |
+| Xiphos-768: diversified keys, encapsulation, closure-based decapsulation | not started |
+| Hybrid Orchard note encryption, viewing-key derivation, receivers | not started |
+| Test vectors for Xiphos and hybrid notes | not started |
+| Cost of a trial decryption, constant-time check of the composition | not started |
+| Findings | none yet; see [`FINDINGS.md`](FINDINGS.md) |
+
+## 3. Submitted version
+
+| | |
+|---|---|
+| Repository | <https://github.com/beriktassuly/xiphos-zcash-prototype> |
+| Submitted commit | *to be filled in at submission* |
+| Specification followed | `zcash/zips` PR #1499 @ `b31d2534e9d2c3deb490affe4e124398962ae8bf` |
+
+All pinned revisions are listed in [`docs/spec-pin.md`](docs/spec-pin.md).
+
+## 4. Setup and testing
+
+No node, no wallet, no funds and no keys are needed. After the dependencies are downloaded,
+nothing uses the network.
+
+**Requirements:** Linux on x86-64 (the only platform this has been run on), `git`, `make`,
+`bash`, a C compiler, and [`rustup`](https://rustup.rs). Valgrind is needed only for `make kopis-ct`. A ready-made
+environment is described in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)
+(GitHub Codespaces or any Dev Containers client).
+
+```sh
+git clone --recurse-submodules https://github.com/beriktassuly/xiphos-zcash-prototype
+cd xiphos-zcash-prototype
+make toolchain     # once: installs Rust 1.97.0, the version pinned in rust-toolchain.toml
+make check         # everything a reviewer needs; ends with "=== make check: PASS ==="
+```
+
+What `make check` does:
+
+| Step | What it establishes |
+|---|---|
+| `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 53 files |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes |
+| `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
+
+Optional:
+
+```sh
+make lint                    # rustfmt and clippy
+make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
+make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
+make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
+```
+
+CI runs all of the above on every push and keeps the logs of the constant-time check and the
+benchmark as downloadable artifacts
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+## 5. Existing work and AI
+
+**Work before Build Day.** All work in this repository started on 13 December 2026, which the
+event rules allow; the commit history shows what was done when. Nothing was reused from the
+author's earlier projects.
+
+**Third-party code and data.** The Kopis KEM is the vendored `kopis-rs` crate by Michael
+Rosenberg (MIT OR Apache-2.0), unmodified; the per-vector test logic is adapted from its
+known-answer test. The C2SP/CCTV vectors are a git submodule and are not redistributed. The
+full list, with revisions and licences, is in [`THIRD-PARTY.md`](THIRD-PARTY.md) and
+[`vendor/README.md`](vendor/README.md).
+
+**AI assistance.** AI coding assistants were used extensively: they drafted most of the code,
+tests, build and CI configuration and documentation from the author's specifications. The
+author chose the project and its scope, made the design decisions, reviewed every change before
+it was committed, and is responsible for the result. All code was reviewed by the author.
+
+## 6. Privacy and limitations
+
+**What the project handles.** Only public data: published test vectors and, in later stages,
+keys derived from fixed public test seeds. There are no private keys, seed phrases, API keys or
+personal data in the repository, and the code never contacts a node or a wallet.
+
+**What the proposal protects, and who it depends on.** The privacy properties under study come
+from the draft protocol, not from this code: the hybrid scheme aims to hide the contents and
+the recipient of a note from an adversary who knows the published address and can break the
+elliptic-curve part. The drafts do not claim that this holds; they list it as an open issue.
+This repository makes no such claim either.
+
+**Limitations at this commit.**
+
+* Nothing specific to Xiphos is implemented yet (see [Status](#status)).
+* The assurances of upstream `kopis-rs` (Lean proofs, constant-time checks) are about Kopis.
+  They do not cover the Xiphos composition, and they stop describing the compiled code as
+  soon as the vendored crate is patched ([`vendor/README.md`](vendor/README.md)).
+* `make kopis-ct` runs only the Valgrind phase of upstream's check, on the machine at hand; it
+  skips the instruction scan.
+* Benchmarks from CI runners are noisy and are an order of magnitude at best.
+* The drafts may change. Everything here is tied to the commit named above.

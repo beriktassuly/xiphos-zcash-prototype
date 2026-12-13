@@ -1,0 +1,75 @@
+# Entry points for people and for CI. Every target runs from the repository root.
+#
+#   make check     the one command to verify this repository (offline after dependencies
+#                  and the CCTV submodule are fetched)
+
+SHELL := /usr/bin/env bash
+.SHELLFLAGS := -euo pipefail -c
+.DEFAULT_GOAL := help
+
+# Keep in sync with rust-toolchain.toml and .github/workflows/ci.yml.
+TOOLCHAIN := 1.97.0
+ARTIFACTS := artifacts
+
+.PHONY: help toolchain submodules check test vendor-check vendor-check-upstream lint \
+        kopis-ct kopis-bench env-report clean
+
+help:
+	@echo "make check                  run every test (the command for reviewers and judges)"
+	@echo "make lint                   rustfmt and clippy on this repository's own crates"
+	@echo "make toolchain              install the pinned Rust toolchain ($(TOOLCHAIN))"
+	@echo "make vendor-check-upstream  compare vendor/kopis with upstream kopis-rs (needs network)"
+	@echo "make kopis-ct               Kopis constant-time baseline under Valgrind -> $(ARTIFACTS)/ct"
+	@echo "make kopis-bench            Kopis-768 benchmark baseline -> $(ARTIFACTS)/bench"
+	@echo "make clean                  remove build output and $(ARTIFACTS)/"
+
+toolchain:
+	rustup toolchain install $(TOOLCHAIN) --profile minimal --component clippy --component rustfmt
+
+# C2SP/CCTV is a submodule because that repository carries no licence file: we use its vectors
+# unmodified and do not redistribute them.
+submodules:
+	@if [ ! -f third_party/cctv/kopis/test_vectors_kopis768.jsonl ]; then \
+		echo "fetching the C2SP/CCTV submodule"; \
+		git submodule update --init third_party/cctv; \
+	fi
+
+check: submodules vendor-check test
+	@echo
+	@echo "=== make check: PASS ==="
+
+test:
+	cargo test --locked --workspace
+	cargo test --locked --manifest-path vendor/kopis/Cargo.toml --test known_answer_tests
+
+vendor-check:
+	scripts/check-vendor.sh
+
+vendor-check-upstream:
+	scripts/check-vendor.sh --upstream
+
+lint:
+	cargo fmt --check --package xiphos
+	cargo clippy --locked --workspace --all-targets -- -D warnings
+
+env-report:
+	@mkdir -p $(ARTIFACTS)
+	scripts/env-report.sh > $(ARTIFACTS)/env.txt
+	@cat $(ARTIFACTS)/env.txt
+
+# Baselines for the vendored Kopis crate, using upstream's own harnesses. They say what Kopis
+# does on this machine; they are NOT statements about Xiphos, which upstream does not cover.
+kopis-ct: env-report
+	@mkdir -p $(ARTIFACTS)/ct
+	cd vendor/kopis && ./ct-check.sh --selftest --no-scan 2>&1 | tee ../../$(ARTIFACTS)/ct/kopis-selftest.log
+	cd vendor/kopis && ./ct-check.sh --backend native --no-scan 2>&1 | tee ../../$(ARTIFACTS)/ct/kopis-native.log
+	cd vendor/kopis && ./ct-check.sh --backend serial --no-scan 2>&1 | tee ../../$(ARTIFACTS)/ct/kopis-serial.log
+
+kopis-bench: env-report
+	@mkdir -p $(ARTIFACTS)/bench
+	cd vendor/kopis && cargo bench --locked --bench all -- kopis768 2>&1 | tee ../../$(ARTIFACTS)/bench/kopis768-baseline.txt
+
+clean:
+	cargo clean
+	cargo clean --manifest-path vendor/kopis/Cargo.toml
+	rm -rf $(ARTIFACTS)

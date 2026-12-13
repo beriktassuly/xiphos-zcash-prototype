@@ -1,0 +1,6 @@
+# The whole repository (including vendor/kopis) is built and tested with exactly this toolchain.
+# Keep in sync with TOOLCHAIN in the Makefile and RUST_TOOLCHAIN in .github/workflows/ci.yml.
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

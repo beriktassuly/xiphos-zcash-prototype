@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# `shell: bash` makes GitHub run steps with `-eo pipefail`, so a failing command in front of
+# `| tee` fails the step.
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # The same command a reviewer runs.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          submodules: recursive
+      - name: Install the pinned toolchain
+        run: make toolchain
+      - name: Lint
+        run: make lint
+      - name: Check
+        run: |
+          mkdir -p artifacts/logs
+          make env-report
+          make check 2>&1 | tee artifacts/logs/check.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: check-logs
+          path: artifacts/
+          if-no-files-found: error
+
+  # vendor/kopis is byte-for-byte upstream kopis-rs at the pinned commit (plus recorded patches).
+  vendor-upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Compare with upstream
+        run: make vendor-check-upstream
+
+  # Constant-time baseline for the vendored Kopis crate, using upstream's own Valgrind harness.
+  # This is a statement about Kopis only. The harness for the Xiphos composition is added in a
+  # later stage and uploads to the same artifact.
+  ct-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install Valgrind
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends valgrind
+      - name: Install the pinned toolchain
+        run: make toolchain
+      - name: Kopis constant-time baseline
+        run: make kopis-ct
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: ct-check
+          path: artifacts/
+          if-no-files-found: error
+
+  # Benchmark baseline for Kopis-768. Shared CI runners are noisy: these numbers show that the
+  # pipeline works and give an order of magnitude, nothing more.
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install the pinned toolchain
+        run: make toolchain
+      - name: Kopis-768 benchmark baseline
+        run: make kopis-bench
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: bench
+          path: artifacts/
+          if-no-files-found: error

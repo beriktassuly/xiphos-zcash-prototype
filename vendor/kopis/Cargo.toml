@@ -1,0 +1,56 @@
+[package]
+name = "kopis"
+authors = ["Michael Rosenberg <michael@mrosenberg.pub>"]
+license = "MIT OR Apache-2.0"
+version = "0.1.0"
+edition = "2024"
+keywords = ["cryptography", "crypto", "post-quantum", "encapsulation", "kem"]
+categories = ["cryptography", "no-std"]
+description = "Pure-Rust, no-std implementation of the Kopis post-quantum key encapsulation mechanism"
+repository = "https://github.com/rozbb/kopis-rs"
+rust-version = "1.87"
+exclude = ["/lean", "/tests"]
+
+[dependencies]
+turboshake = { version = "0.7", default-features = false, features = ["zeroize"] }
+subtle = { version = "2.6", default-features = false, features = [
+    "const-generics",
+] }
+zeroize = { version = "1", default-features = false, features = ["derive"] }
+kem = "0.3.0"
+# For the U1088, U1312, and U1472 sizes
+hybrid-array = { version = "0.4", features = ["extra-sizes"] }
+
+[features]
+default = ["getrandom"]
+# Enables the OS-RNG conveniences `Kem::generate_keypair` and `Encapsulate::encapsulate`
+getrandom = ["kem/getrandom"]
+
+[dev-dependencies]
+rand = "0.9"
+rand_core = "0.9"
+kem = { version = "0.3.0", features = ["getrandom"] }
+criterion = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = { version = "0.4", features = ["serde"] }
+sha3 = "0.12.0"
+shake = "0.1.0"
+
+[[bench]]
+name = "all"
+harness = false
+
+# `ct-check` is the constant-time validation harness (see ct-check.sh). It is a separate crate so
+# that the `unsafe` its Valgrind client requests need stays out of kopis, which forbids it.
+[workspace]
+members = ["ct-check", "ct-check/probe"]
+
+# What ct-check.sh builds: release codegen, because a debug build's constant-time behaviour says
+# nothing about the one that ships, plus symbols so Valgrind reports name the offending function.
+[profile.ct]
+inherits = "release"
+debug = 2
+
+[target.'cfg(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"))'.dependencies]
+cpufeatures = "0.3.1"
