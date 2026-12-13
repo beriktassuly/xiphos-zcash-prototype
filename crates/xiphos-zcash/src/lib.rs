@@ -18,12 +18,12 @@
 //! | Hybrid Orchard IVK encoding, 96 bytes (F:201-205) | [`HybridIvk::to_bytes`], [`HybridIvk::from_bytes`] |
 //! | Hybrid Orchard receiver, 1,035 bytes (F:197-200, F:207-213) | [`HybridReceiver`], [`HybridIvk::receiver_at`] |
 //! | `KDF^XOrchard` (F:277-291) | [`kdf_x_orchard`] |
+//! | Hybrid-only Unified Address (F:215), container by `zcash_address` | [`ua::encode_hybrid_only`], [`ua::decode_hybrid_only`] |
 //! | Encryption (F:302-323) | [`encrypt_note`], [`encrypt_outgoing`], [`encrypt_outgoing_unrecoverable`] |
 //! | Decryption with an incoming viewing key (F:338-371) | [`HybridIvk::try_decrypt`] |
 //!
 //! Only the Orchard protocol with Ironwood notes (lead byte `0x03`) is covered. Sapling, the
-//! Unified Address container around the receiver, the transaction format (F:418-443) and
-//! batch scanning (F:375-416) are not.
+//! transaction format (F:418-443) and batch scanning (F:375-416) are not.
 //!
 //! # What is not in the draft
 //!
@@ -67,6 +67,7 @@ mod keys;
 mod note_encryption;
 pub mod ovk;
 mod receiver;
+pub mod ua;
 
 pub use kdf::kdf_x_orchard;
 pub use keys::{

@@ -51,6 +51,10 @@ rand_core = { version = "0.10", default-features = false }
 # decryption that selects on the tag instead of branching on it.
 chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
 poly1305 = { version = "0.9", default-features = false }
+# ZIP 316 containers (F4Jumble, Bech32m, typecode rules) for the Unified Address that carries a
+# hybrid receiver. Nothing of that encoding is reimplemented here.
+zcash_address = "0.14.1"
+zcash_protocol = "0.11"
 
 # Optimised like a release build, with full debug information so that Valgrind can name the
 # function and line of what it reports. Used only by scripts/ct-xiphos.sh.
