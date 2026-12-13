@@ -24,6 +24,9 @@
 //!   decryption that fails and returns at once.
 //! * `hybrid/trial_fail_early_exit` is the draft's construction with a closure that also
 //!   returns at the first failed check. The draft does not allow this (F:347-350).
+//! * `deferred/*` rows are an experiment of this repository that is **not part of the
+//!   draft** (`xiphos_zcash::deferred`): the closure is only KDF, a selecting authenticated
+//!   decryption and the diversifier, and the note checks run after Xiphos has accepted.
 //! * `hybrid/trial_fail_dummy_work` adds, after the failed check, the remaining steps of note
 //!   decryption on a dummy plaintext. It models the cost of what the draft requires; it is
 //!   not a constant-time implementation.
@@ -59,6 +62,8 @@ use xiphos_zcash::{
 use zcash_note_encryption::{
     EphemeralKeyBytes, NoteEncryption, ShieldedOutput, try_note_decryption,
 };
+
+mod table;
 
 const BATCHES: usize = 31;
 const TARGET_BATCH: Duration = Duration::from_millis(20);
@@ -167,8 +172,12 @@ fn main() -> ExitCode {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--json" => json_path = args.next(),
+            "--table" => return table::print(&args.collect::<Vec<_>>()),
             _ => {
-                eprintln!("usage: xiphos-bench [--json <path>]");
+                eprintln!(
+                    "usage: xiphos-bench [--json <path>]\n       \
+                     xiphos-bench --table <measurement-directory>..."
+                );
                 return ExitCode::from(2);
             }
         }
@@ -247,6 +256,15 @@ fn main() -> ExitCode {
     );
     assert!(stranger.try_decrypt(&hybrid).is_none());
     assert!(owner.try_decrypt(&rejected_after_note).is_none());
+    assert_eq!(
+        owner
+            .try_decrypt_deferred(&hybrid)
+            .expect("owner decrypts")
+            .note,
+        note
+    );
+    assert!(stranger.try_decrypt_deferred(&hybrid).is_none());
+    assert!(owner.try_decrypt_deferred(&rejected_after_note).is_none());
     assert!(
         stranger
             .try_decrypt_with(&hybrid, FailureWork::DummyWork)
@@ -424,6 +442,30 @@ fn main() -> ExitCode {
                 black_box(stranger.try_decrypt_with(black_box(&hybrid), FailureWork::DummyWork));
             },
         ),
+        measure(
+            "deferred/trial_success",
+            "EXPERIMENT, not in the draft: hybrid trial decryption of the wallet's own output \
+             with the note checks deferred until Xiphos has accepted",
+            || {
+                black_box(owner.try_decrypt_deferred(black_box(&hybrid)));
+            },
+        ),
+        measure(
+            "deferred/trial_reject_after_closure",
+            "EXPERIMENT, not in the draft: the closure (KDF, selecting AEAD, diversifier) \
+             succeeds and Xiphos rejects; no note check runs",
+            || {
+                black_box(owner.try_decrypt_deferred(black_box(&rejected_after_note)));
+            },
+        ),
+        measure(
+            "deferred/trial_fail",
+            "EXPERIMENT, not in the draft: hybrid trial decryption of someone else's output \
+             in the deferred order; the authenticated decryption selects instead of branching",
+            || {
+                black_box(stranger.try_decrypt_deferred(black_box(&hybrid)));
+            },
+        ),
     ];
 
     let median = |name: &str| {
@@ -439,6 +481,8 @@ fn main() -> ExitCode {
     let xiphos_fail = median("xiphos768/decap_closure_fails");
     let hash_ct = median("xiphos768/hash_ciphertext");
     let reject_after = median("hybrid/trial_reject_after_note");
+    let deferred_fail = median("deferred/trial_fail");
+    let deferred_reject = median("deferred/trial_reject_after_closure");
     let derived = vec![
         Derived {
             name: "hybrid_fail_early_exit / ironwood_fail",
@@ -453,6 +497,22 @@ fn main() -> ExitCode {
             unit: "ratio",
         },
         Derived {
+            name: "hybrid_fail_dummy_work - note_commitment",
+            what: "the failed trial with dummy work, with ONE note commitment instead of the \
+                   two that orchard computes (Note::from_parts validates the note through a \
+                   commitment, and the comparison with cmx computes it again); the draft's \
+                   steps F:354-370 need it once",
+            value: dummy - commitment,
+            unit: "ns",
+        },
+        Derived {
+            name: "(hybrid_fail_dummy_work - note_commitment) / ironwood_fail",
+            what: "the same, relative to today's failed trial: what a closure written for \
+                   the draft's steps, rather than reusing orchard as it is, would model",
+            value: (dummy - commitment) / classical,
+            unit: "ratio",
+        },
+        Derived {
             name: "(ironwood_fail + hybrid_fail_dummy_work) / ironwood_fail",
             what: "an output of the new bundle variant is scanned both ways (F:413-414, \
                    F:431-433): total per output and key, relative to today",
@@ -464,6 +524,27 @@ fn main() -> ExitCode {
             what: "share of the failed trial with dummy work spent in Xiphos",
             value: xiphos_fail / dummy,
             unit: "fraction",
+        },
+        Derived {
+            name: "deferred_fail / ironwood_fail",
+            what: "EXPERIMENT, not in the draft: failed trial in the deferred order, relative \
+                   to today's failed trial",
+            value: deferred_fail / classical,
+            unit: "ratio",
+        },
+        Derived {
+            name: "deferred_reject_after_closure / ironwood_fail",
+            what: "EXPERIMENT, not in the draft: closure succeeds and Xiphos rejects, in the \
+                   deferred order, relative to today's failed trial",
+            value: deferred_reject / classical,
+            unit: "ratio",
+        },
+        Derived {
+            name: "deferred_reject_after_closure - deferred_fail",
+            what: "EXPERIMENT, not in the draft: the timing difference between the two cases \
+                   in the deferred order; compare with the next row",
+            value: deferred_reject - deferred_fail,
+            unit: "ns",
         },
         Derived {
             name: "hybrid_reject_after_note - hybrid_fail_early_exit",
@@ -497,12 +578,12 @@ fn main() -> ExitCode {
 
     // ---------------------------------------------------------------- output
     println!(
-        "{:<34} {:>12} {:>12} {:>12}",
+        "{:<38} {:>12} {:>12} {:>12}",
         "operation", "median", "min", "max"
     );
     for r in &rows {
         println!(
-            "{:<34} {:>9.2} µs {:>9.2} µs {:>9.2} µs",
+            "{:<38} {:>9.2} µs {:>9.2} µs {:>9.2} µs",
             r.name,
             r.median_ns / 1e3,
             r.min_ns / 1e3,

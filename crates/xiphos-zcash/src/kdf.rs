@@ -1,9 +1,9 @@
 //! The hybrid Orchard KDF and the key agreement that feeds it.
 
 use blake2b_simd::Params;
-use ff::PrimeField;
+use ff::{Field, PrimeField};
 use group::{Curve, CurveAffine, GroupEncoding};
-use pasta_curves::pallas;
+use pasta_curves::{arithmetic::CurveAffine as _, pallas};
 use zeroize::Zeroizing;
 
 /// Personalization of `KDF^XOrchard` (F:281).
@@ -55,9 +55,24 @@ pub(crate) fn ka_agree(scalar: &[u8; 32], point: &[u8; 32]) -> Option<Zeroizing<
 /// `None` only if `epk` is not the encoding of a point, which is public.
 pub(crate) fn ka_agree_ivk(ivk: &pallas::Scalar, epk: &[u8; 32]) -> Option<Zeroizing<[u8; 32]>> {
     let p: pallas::Affine = Option::from(pallas::Affine::from_bytes(epk))?;
-    Some(Zeroizing::new(
-        (pallas::Point::from(p) * ivk).to_affine().to_bytes(),
-    ))
+    Some(Zeroizing::new(encode_point(
+        &(pallas::Point::from(p) * ivk).to_affine(),
+    )))
+}
+
+/// `repr_P` of a point: the encoding `pasta_curves` produces with `to_bytes`, computed
+/// without its test for the identity, which is a branch on the point (and so, here, on a
+/// value derived from the secret key).
+///
+/// For the identity this returns 32 zero bytes, as `to_bytes` does: its coordinates are
+/// unavailable and are replaced by zero through a constant-time selection.
+pub(crate) fn encode_point(point: &pallas::Affine) -> [u8; 32] {
+    let coordinates = point.coordinates();
+    let x = coordinates.map(|c| *c.x()).unwrap_or(pallas::Base::zero());
+    let y = coordinates.map(|c| *c.y()).unwrap_or(pallas::Base::zero());
+    let mut bytes = x.to_repr();
+    bytes[31] |= y.is_odd().unwrap_u8() << 7;
+    bytes
 }
 
 /// The scalar an Orchard incoming viewing key acts as in key agreement, from the second half
@@ -65,7 +80,7 @@ pub(crate) fn ka_agree_ivk(ivk: &pallas::Scalar, epk: &[u8; 32]) -> Option<Zeroi
 pub(crate) fn ivk_scalar(raw_ivk: &[u8; 64]) -> Option<pallas::Scalar> {
     let repr: [u8; 32] = raw_ivk[32..].try_into().expect("32 bytes");
     let scalar: pallas::Scalar = Option::from(pallas::Scalar::from_repr(repr))?;
-    if bool::from(ff::Field::is_zero(&scalar)) {
+    if bool::from(scalar.is_zero()) {
         return None;
     }
     Some(scalar)
@@ -148,6 +163,22 @@ mod tests {
             assert!(sym_decrypt(&key, &mut plaintext, &tag), "account {n}");
             assert_eq!(plaintext, expected_plaintext, "account {n}");
         }
+    }
+
+    /// The branch-free encoding is the encoding of `pasta_curves`, on points of every kind
+    /// that can reach it and on the identity.
+    #[test]
+    fn point_encoding_matches_pasta_curves() {
+        use group::Group;
+        let mut p = pallas::Point::generator();
+        for i in 0..64u64 {
+            let affine = p.to_affine();
+            assert_eq!(encode_point(&affine), affine.to_bytes(), "multiple {i}");
+            p = p.double() + pallas::Point::generator() * pallas::Scalar::from(i + 3);
+        }
+        let identity = pallas::Point::identity().to_affine();
+        assert_eq!(encode_point(&identity), identity.to_bytes());
+        assert_eq!(encode_point(&identity), [0u8; 32]);
     }
 
     #[test]

@@ -135,6 +135,9 @@ fn note_vectors() {
             other => panic!("{}: unknown kind {other}", v.id),
         }
         assert_eq!(decrypted.is_some(), v.expect == "accept", "{}", v.id);
+        // The experimental order of `xiphos_zcash::deferred` (not part of the draft) must
+        // give the same answer on every vector.
+        assert_eq!(ivk.try_decrypt_deferred(&output), decrypted, "{}", v.id);
         if let Some(d) = decrypted {
             assert_eq!(d.note, note, "{}", v.id);
             assert_eq!(d.recipient, *receiver.address(), "{}", v.id);

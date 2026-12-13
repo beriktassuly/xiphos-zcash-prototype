@@ -164,21 +164,21 @@ pub fn run<'a>(dir: &str, checks: impl Iterator<Item = (&'a str, Expect)>) -> Ex
     for (check, expect) in checks {
         let path = Path::new(dir).join(log_name(check));
         let Ok(log) = fs::read_to_string(&path) else {
-            overview.push(format!("{check:<32} {:<12} MISSING LOG", expect.label()));
+            overview.push(format!("{check:<38} {:<12} MISSING LOG", expect.label()));
             failed = true;
             continue;
         };
         let parsed = parse(&log, check);
         let Some((errors, contexts)) = parsed.summary else {
             overview.push(format!(
-                "{check:<32} {:<12} NO VALGRIND SUMMARY",
+                "{check:<38} {:<12} NO VALGRIND SUMMARY",
                 expect.label()
             ));
             failed = true;
             continue;
         };
         if !parsed.finished {
-            overview.push(format!("{check:<32} {:<12} DID NOT FINISH", expect.label()));
+            overview.push(format!("{check:<38} {:<12} DID NOT FINISH", expect.label()));
             failed = true;
             continue;
         }
@@ -197,7 +197,7 @@ pub fn run<'a>(dir: &str, checks: impl Iterator<Item = (&'a str, Expect)>) -> Ex
             (Expect::Diagnostic, _) => "recorded",
         };
         overview.push(format!(
-            "{check:<32} {:<12} {contexts:>4} contexts {errors:>6} errors {:>3} sites  {verdict}",
+            "{check:<38} {:<12} {contexts:>4} contexts {errors:>6} errors {:>3} sites  {verdict}",
             expect.label(),
             parsed.sites.len(),
         ));
@@ -213,7 +213,7 @@ pub fn run<'a>(dir: &str, checks: impl Iterator<Item = (&'a str, Expect)>) -> Ex
         }
     }
 
-    println!("check                            expectation  result");
+    println!("{:<38} expectation  result", "check");
     for line in &overview {
         println!("{line}");
     }

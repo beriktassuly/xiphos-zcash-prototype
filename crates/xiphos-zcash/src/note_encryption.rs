@@ -21,7 +21,7 @@ use crate::receiver::HybridReceiver;
 /// Length of a memo.
 pub const MEMO_SIZE: usize = 512;
 /// Length of an Orchard note plaintext: lead byte, diversifier, value, `rseed`, memo.
-const NOTE_PLAINTEXT_SIZE: usize = 1 + 11 + 8 + 32 + MEMO_SIZE;
+pub(crate) const NOTE_PLAINTEXT_SIZE: usize = 1 + 11 + 8 + 32 + MEMO_SIZE;
 /// Length of the AEAD tag.
 pub(crate) const TAG_SIZE: usize = 16;
 /// Length of `C^enc`.
@@ -230,7 +230,19 @@ pub(crate) fn open_and_check(
     if !sym_decrypt(k_enc, &mut plaintext[..], &tag) {
         return None;
     }
+    check_plaintext(output, domain, &plaintext, parse)
+}
 
+/// The checks of F:354-370 on a decrypted note plaintext.
+pub(crate) fn check_plaintext(
+    output: &HybridOutput,
+    domain: &IronwoodDomain,
+    plaintext: &[u8; NOTE_PLAINTEXT_SIZE],
+    parse: impl FnOnce(
+        &IronwoodDomain,
+        &<IronwoodDomain as Domain>::CompactNotePlaintextBytes,
+    ) -> Option<(Note, Address)>,
+) -> Option<DecryptedNote> {
     // F:354-355, F:357, F:362-369: lead byte, d, v, rseed, pk_d, ψ, rcm and the note
     // commitment are `orchard`'s.
     let plaintext = orchard::note_encryption::NoteBytesData(*plaintext);

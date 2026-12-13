@@ -32,6 +32,11 @@
 //! that carries the encapsulation randomness `m` in `C^out`. The variant is **this
 //! repository's experiment, not part of the draft**.
 //!
+//! The draft puts every note check inside the closure that Xiphos runs before it validates
+//! the ciphertext. The module [`deferred`] is a second experiment: a different order of the
+//! same checks, with an authenticated decryption that selects instead of branching. It too is
+//! **this repository's experiment, not part of the draft**, and has had no security analysis.
+//!
 //! # What comes from `orchard` and what does not
 //!
 //! Keys, addresses, notes, note commitments, note-plaintext parsing, ephemeral-key derivation
@@ -56,6 +61,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod deferred;
 mod kdf;
 mod keys;
 mod note_encryption;

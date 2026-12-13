@@ -6,213 +6,270 @@
     {
       "name": "kopis768/keygen",
       "what": "Kopis-768: expand a 32-byte secret key and derive its public key",
-      "iterations_per_batch": 991,
+      "iterations_per_batch": 685,
       "batches": 31,
-      "median_ns": 21743.688193743692,
-      "min_ns": 17654.907164480323,
-      "max_ns": 28636.880928355196
+      "median_ns": 25624.910948905108,
+      "min_ns": 17626.026277372264,
+      "max_ns": 30013.963503649637
     },
     {
       "name": "kopis768/encap",
       "what": "Kopis-768: encapsulate",
-      "iterations_per_batch": 2294,
+      "iterations_per_batch": 2650,
       "batches": 31,
-      "median_ns": 8067.766346992154,
-      "min_ns": 7215.048823016565,
-      "max_ns": 12436.090671316479
+      "median_ns": 7545.282641509434,
+      "min_ns": 6881.36716981132,
+      "max_ns": 16096.148301886793
     },
     {
       "name": "kopis768/decap",
       "what": "Kopis-768: decapsulate",
-      "iterations_per_batch": 1380,
+      "iterations_per_batch": 1473,
       "batches": 31,
-      "median_ns": 15006.96884057971,
-      "min_ns": 14227.201449275362,
-      "max_ns": 16934.36884057971
+      "median_ns": 14218.199592668025,
+      "min_ns": 13525.153428377462,
+      "max_ns": 16590.585200271555
     },
     {
       "name": "xiphos768/expand_secret_key",
       "what": "Xiphos-768: expand a 32-byte secret key (once per viewing key)",
-      "iterations_per_batch": 5997,
+      "iterations_per_batch": 5360,
       "batches": 31,
-      "median_ns": 3547.4347173586793,
-      "min_ns": 3320.9873269968316,
-      "max_ns": 4387.869101217275
+      "median_ns": 3605.2498134328357,
+      "min_ns": 3340.3169776119403,
+      "max_ns": 3931.7983208955225
     },
     {
       "name": "xiphos768/public_key",
       "what": "Xiphos-768: derive the public key for one diversifier (once per address)",
-      "iterations_per_batch": 1841,
+      "iterations_per_batch": 1823,
       "batches": 31,
-      "median_ns": 10631.961977186313,
-      "min_ns": 10041.069527430744,
-      "max_ns": 12208.145029875068
+      "median_ns": 10500.623148656061,
+      "min_ns": 9660.405924300603,
+      "max_ns": 11096.371914426769
     },
     {
       "name": "xiphos768/encap",
       "what": "Xiphos-768: encapsulate",
-      "iterations_per_batch": 1009,
+      "iterations_per_batch": 1005,
       "batches": 31,
-      "median_ns": 19743.73042616452,
-      "min_ns": 18796.601585728444,
-      "max_ns": 25536.934588701686
+      "median_ns": 19450.080597014927,
+      "min_ns": 17587.04975124378,
+      "max_ns": 31940.50845771144
     },
     {
       "name": "xiphos768/decap_accept",
       "what": "Xiphos-768: decapsulate with a closure that only compares the key (accepted)",
-      "iterations_per_batch": 723,
+      "iterations_per_batch": 714,
       "batches": 31,
-      "median_ns": 27292.979253112033,
-      "min_ns": 24602.135546334717,
-      "max_ns": 33202.320885200555
+      "median_ns": 30559.35714285714,
+      "min_ns": 27333.803921568626,
+      "max_ns": 44671.49299719888
     },
     {
       "name": "xiphos768/decap_closure_fails",
       "what": "Xiphos-768: decapsulate with a closure that fails at once: the Xiphos share of any failed trial (decrypt, hashes, fallback key derivation, re-encryption)",
-      "iterations_per_batch": 468,
+      "iterations_per_batch": 699,
       "batches": 31,
-      "median_ns": 27243.69017094017,
-      "min_ns": 25540.352564102563,
-      "max_ns": 35444.09401709402
+      "median_ns": 28492.776824034336,
+      "min_ns": 25926.753934191704,
+      "max_ns": 36215.72818311874
     },
     {
       "name": "xiphos768/hash_ciphertext",
       "what": "TurboSHAKE256 of the 1,088-byte ciphertext to 32 bytes: done once per output, shared by all viewing keys (X:409-419)",
-      "iterations_per_batch": 11634,
+      "iterations_per_batch": 11957,
       "batches": 31,
-      "median_ns": 1755.0805397971462,
-      "min_ns": 1678.4354478253395,
-      "max_ns": 2043.5697954271961
+      "median_ns": 1747.781383290123,
+      "min_ns": 1584.2105043071003,
+      "max_ns": 1846.4747010119595
     },
     {
       "name": "xiphos768/hash_64_bytes",
       "what": "TurboSHAKE256 of 64 bytes to 32 bytes: the per-key hash that derives the provisional key from the message and the ciphertext hash",
-      "iterations_per_batch": 83369,
+      "iterations_per_batch": 89723,
       "batches": 31,
-      "median_ns": 229.91997025273184,
-      "min_ns": 211.83120824287204,
-      "max_ns": 267.90832323765426
+      "median_ns": 239.8664445014099,
+      "min_ns": 214.68451790510795,
+      "max_ns": 263.67864427181433
     },
     {
       "name": "ironwood/note_commitment",
       "what": "Orchard note commitment (Sinsemilla) of one note",
-      "iterations_per_batch": 63,
+      "iterations_per_batch": 59,
       "batches": 31,
-      "median_ns": 311375.50793650793,
-      "min_ns": 289790.85714285716,
-      "max_ns": 412826.2380952381
+      "median_ns": 323819.5254237288,
+      "min_ns": 289868.9152542373,
+      "max_ns": 436545.6779661017
     },
     {
       "name": "ironwood/trial_success",
       "what": "conventional Ironwood trial decryption of the wallet's own output",
       "iterations_per_batch": 21,
       "batches": 31,
-      "median_ns": 953841.9523809524,
-      "min_ns": 889866.0,
-      "max_ns": 1045737.7619047619
+      "median_ns": 932904.4285714285,
+      "min_ns": 847607.2380952381,
+      "max_ns": 987685.2857142857
     },
     {
       "name": "ironwood/trial_fail",
       "what": "conventional Ironwood trial decryption of someone else's output (today's cost per output and key)",
-      "iterations_per_batch": 208,
+      "iterations_per_batch": 225,
       "batches": 31,
-      "median_ns": 90572.41826923077,
-      "min_ns": 85926.18269230769,
-      "max_ns": 124036.13942307692
+      "median_ns": 94870.18666666666,
+      "min_ns": 85720.36888888889,
+      "max_ns": 138081.45777777777
     },
     {
       "name": "hybrid/encrypt_note",
       "what": "hybrid encryption of one note (sender)",
-      "iterations_per_batch": 93,
+      "iterations_per_batch": 88,
       "batches": 31,
-      "median_ns": 206941.47311827957,
-      "min_ns": 190380.48387096773,
-      "max_ns": 244621.27956989247
+      "median_ns": 210821.23863636365,
+      "min_ns": 199852.8409090909,
+      "max_ns": 219160.19318181818
     },
     {
       "name": "hybrid/trial_success",
       "what": "hybrid trial decryption of the wallet's own output",
-      "iterations_per_batch": 21,
+      "iterations_per_batch": 20,
       "batches": 31,
-      "median_ns": 961548.0,
-      "min_ns": 913162.619047619,
-      "max_ns": 1449826.142857143
+      "median_ns": 962025.15,
+      "min_ns": 885342.85,
+      "max_ns": 1002691.7
     },
     {
       "name": "hybrid/trial_reject_after_note",
       "what": "hybrid trial decryption of an output that decrypts as a note and is rejected by Xiphos afterwards (closure succeeds, re-encryption fails)",
       "iterations_per_batch": 21,
       "batches": 31,
-      "median_ns": 968816.8571428572,
-      "min_ns": 877171.4285714285,
-      "max_ns": 1279542.142857143
+      "median_ns": 956560.380952381,
+      "min_ns": 876022.380952381,
+      "max_ns": 1001929.619047619
     },
     {
       "name": "hybrid/trial_fail_early_exit",
       "what": "hybrid trial decryption of someone else's output; the closure returns at the first failed check (not allowed by the draft)",
-      "iterations_per_batch": 198,
+      "iterations_per_batch": 202,
       "batches": 31,
-      "median_ns": 100563.56565656565,
-      "min_ns": 92139.24242424243,
-      "max_ns": 106177.32828282828
+      "median_ns": 100838.68811881189,
+      "min_ns": 94019.86138613861,
+      "max_ns": 104896.62871287129
     },
     {
       "name": "hybrid/trial_fail_dummy_work",
       "what": "hybrid trial decryption of someone else's output; after the failed check the closure does the remaining note-decryption steps on a dummy plaintext (cost model of what the draft requires)",
       "iterations_per_batch": 20,
       "batches": 31,
-      "median_ns": 978316.0,
-      "min_ns": 955299.0,
-      "max_ns": 1284291.7
+      "median_ns": 957857.15,
+      "min_ns": 884193.6,
+      "max_ns": 996258.45
+    },
+    {
+      "name": "deferred/trial_success",
+      "what": "EXPERIMENT, not in the draft: hybrid trial decryption of the wallet's own output with the note checks deferred until Xiphos has accepted",
+      "iterations_per_batch": 23,
+      "batches": 31,
+      "median_ns": 975322.2173913043,
+      "min_ns": 913962.5652173914,
+      "max_ns": 1110376.2608695652
+    },
+    {
+      "name": "deferred/trial_reject_after_closure",
+      "what": "EXPERIMENT, not in the draft: the closure (KDF, selecting AEAD, diversifier) succeeds and Xiphos rejects; no note check runs",
+      "iterations_per_batch": 186,
+      "batches": 31,
+      "median_ns": 101681.54838709677,
+      "min_ns": 93396.32795698925,
+      "max_ns": 108912.01612903226
+    },
+    {
+      "name": "deferred/trial_fail",
+      "what": "EXPERIMENT, not in the draft: hybrid trial decryption of someone else's output in the deferred order; the authenticated decryption selects instead of branching",
+      "iterations_per_batch": 186,
+      "batches": 31,
+      "median_ns": 100017.94623655915,
+      "min_ns": 92277.75268817204,
+      "max_ns": 158329.11290322582
     }
   ],
   "derived": [
     {
       "name": "hybrid_fail_early_exit / ironwood_fail",
       "what": "failed hybrid trial with early exit, relative to today's failed trial",
-      "value": 1.1103111474581118,
+      "value": 1.062912297971079,
       "unit": "ratio"
     },
     {
       "name": "hybrid_fail_dummy_work / ironwood_fail",
       "what": "failed hybrid trial with dummy work, relative to today's failed trial",
-      "value": 10.801478183920294,
+      "value": 10.096503270995989,
+      "unit": "ratio"
+    },
+    {
+      "name": "hybrid_fail_dummy_work - note_commitment",
+      "what": "the failed trial with dummy work, with ONE note commitment instead of the two that orchard computes (Note::from_parts validates the note through a commitment, and the comparison with cmx computes it again); the draft's steps F:354-370 need it once",
+      "value": 634037.6245762713,
+      "unit": "ns"
+    },
+    {
+      "name": "(hybrid_fail_dummy_work - note_commitment) / ironwood_fail",
+      "what": "the same, relative to today's failed trial: what a closure written for the draft's steps, rather than reusing orchard as it is, would model",
+      "value": 6.683212575558735,
       "unit": "ratio"
     },
     {
       "name": "(ironwood_fail + hybrid_fail_dummy_work) / ironwood_fail",
       "what": "an output of the new bundle variant is scanned both ways (F:413-414, F:431-433): total per output and key, relative to today",
-      "value": 11.801478183920294,
+      "value": 11.096503270995989,
       "unit": "ratio"
     },
     {
       "name": "xiphos_decap_closure_fails / hybrid_fail_dummy_work",
       "what": "share of the failed trial with dummy work spent in Xiphos",
-      "value": 0.02784753614470189,
+      "value": 0.02974637379282948,
       "unit": "fraction"
+    },
+    {
+      "name": "deferred_fail / ironwood_fail",
+      "what": "EXPERIMENT, not in the draft: failed trial in the deferred order, relative to today's failed trial",
+      "value": 1.0542610882381787,
+      "unit": "ratio"
+    },
+    {
+      "name": "deferred_reject_after_closure / ironwood_fail",
+      "what": "EXPERIMENT, not in the draft: closure succeeds and Xiphos rejects, in the deferred order, relative to today's failed trial",
+      "value": 1.0717966514007433,
+      "unit": "ratio"
+    },
+    {
+      "name": "deferred_reject_after_closure - deferred_fail",
+      "what": "EXPERIMENT, not in the draft: the timing difference between the two cases in the deferred order; compare with the next row",
+      "value": 1663.6021505376266,
+      "unit": "ns"
     },
     {
       "name": "hybrid_reject_after_note - hybrid_fail_early_exit",
       "what": "with an early-exit closure: how much longer a trial takes when the closure succeeds and Xiphos then rejects, than when the closure fails. This is the timing difference the draft's requirements exist to remove",
-      "value": 868253.2914862914,
+      "value": 855721.692833569,
       "unit": "ns"
     },
     {
       "name": "hash_ciphertext / xiphos_decap_closure_fails",
       "what": "share of one Xiphos decapsulation that the ciphertext hash accounts for: what each additional viewing key saves by sharing it (X:409-419)",
-      "value": 0.06442154233824114,
+      "value": 0.06134120918027995,
       "unit": "fraction"
     },
     {
       "name": "hybrid_fail_dummy_work - hybrid_fail_early_exit",
       "what": "cost of the dummy note-decryption steps",
-      "value": 877752.4343434344,
+      "value": 857018.4618811881,
       "unit": "ns"
     },
     {
       "name": "2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)",
       "what": "share of the dummy steps taken by the two note commitments they contain (one in note construction, one for the comparison with cmx)",
-      "value": 0.7094836670419928,
+      "value": 0.7556885640781474,
       "unit": "fraction"
     }
   ]

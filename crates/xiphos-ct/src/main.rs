@@ -15,6 +15,13 @@
 //!   **Reports are expected**; the run records where they are. `classical/*` is conventional
 //!   Ironwood scanning with the same harness, as the baseline to compare against.
 //!
+//! * `deferred/*` — the experimental order of `xiphos_zcash::deferred`, which is **not part
+//!   of the draft**: the closure is only KDF, an authenticated decryption that selects
+//!   instead of branching, and the diversifier; the note checks run after Xiphos accepted.
+//!   Up to the release of the outcome it is **expected clean**, for a failed trial, for a
+//!   trial whose closure succeeds and which Xiphos rejects, and for an accepted one. The note
+//!   checks after acceptance are recorded.
+//!
 //! Inputs are fixed, so a report reproduces exactly.
 
 use std::{hint::black_box, process::ExitCode};
@@ -344,6 +351,82 @@ fn note_trial_reject_after_note() {
     assert!(!accepted, "note/trial_reject_after_note accepted");
 }
 
+// ------------------------------------------------------------------------------------------
+// Group 4: the experimental order of `xiphos_zcash::deferred` (not part of the draft)
+// ------------------------------------------------------------------------------------------
+
+/// Steps 1 and 2 of the experimental order — closure (KDF, selecting AEAD, diversifier) and
+/// Xiphos validation — with a secret key, up to the point where the outcome is released.
+/// Returns whether the trial was accepted there.
+fn deferred_until_release(ivk: &HybridIvk, output: &HybridOutput) -> bool {
+    let out = ivk.decap_note(black_box(output));
+    // The release point: the one bit this construction is designed to reveal.
+    declassify(&out);
+    unreported(|| {
+        let released: Option<xiphos_zcash::deferred::AcceptedPlaintext> =
+            out.expect("publicly valid output").into();
+        released.is_some()
+    })
+}
+
+/// A key that does not own the output: authenticated decryption fails.
+fn deferred_trial_fail() {
+    let (_, output) =
+        hybrid_output(&HybridIvk::from_fvk(&fvk(7), Scope::External).receiver_at(0u32));
+    let ivk = tainted_hybrid_ivk(8);
+    let accepted = deferred_until_release(&ivk, &output);
+    unreported(|| drop(ivk));
+    assert!(!accepted, "deferred/trial_fail accepted");
+}
+
+/// The owner's key on an output whose authenticated decryption succeeds and whose Xiphos
+/// ciphertext is not valid for the diversifier in the note (FINDINGS F-02, F-04): the case
+/// that must be indistinguishable from the one above.
+fn deferred_trial_reject_after_closure() {
+    let owner = HybridIvk::from_fvk(&fvk(7), Scope::External);
+    let mixed = HybridReceiver::from_parts(
+        *owner.receiver_at(0u32).address(),
+        *owner.receiver_at(1u32).pk_x(),
+    );
+    let (_, output) = hybrid_output(&mixed);
+    let ivk = tainted_hybrid_ivk(7);
+    let accepted = deferred_until_release(&ivk, &output);
+    unreported(|| drop(ivk));
+    assert!(!accepted, "deferred/trial_reject_after_closure accepted");
+}
+
+/// The owner's key on its own output, up to the release point.
+fn deferred_trial_accept() {
+    let (_, output) =
+        hybrid_output(&HybridIvk::from_fvk(&fvk(7), Scope::External).receiver_at(0u32));
+    let ivk = tainted_hybrid_ivk(7);
+    let accepted = deferred_until_release(&ivk, &output);
+    unreported(|| drop(ivk));
+    assert!(accepted, "deferred/trial_accept rejected");
+}
+
+/// Step 3 of the experimental order: the note checks, which run only after Xiphos accepted.
+/// The key and the accepted plaintext are both secret. Reports are expected: this is
+/// `orchard`'s note parsing and commitment, as in `note/trial_success`.
+fn deferred_note_checks_after_accept() {
+    let (_, output) =
+        hybrid_output(&HybridIvk::from_fvk(&fvk(7), Scope::External).receiver_at(0u32));
+    let ivk = tainted_hybrid_ivk(7);
+    let mut accepted = unreported(|| {
+        let out = ivk.decap_note(&output).expect("publicly valid output");
+        declassify(&out);
+        Option::<xiphos_zcash::deferred::AcceptedPlaintext>::from(out).expect("accepted")
+    });
+    classify(accepted.as_mut_bytes());
+
+    let note = accepted.check_note(&ivk, black_box(&output));
+    unreported(|| {
+        assert!(note.is_some(), "deferred/note_checks_after_accept rejected");
+        drop(accepted);
+        drop(ivk);
+    });
+}
+
 /// A conventional view of an output, for `zcash_note_encryption`.
 struct Conventional {
     ephemeral_key: [u8; 32],
@@ -489,6 +572,26 @@ const CHECKS: &[Check] = &[
         name: "note/trial_reject_after_note",
         expect: Expect::Diagnostic,
         run: note_trial_reject_after_note,
+    },
+    Check {
+        name: "deferred/trial_fail",
+        expect: Expect::Clean,
+        run: deferred_trial_fail,
+    },
+    Check {
+        name: "deferred/trial_reject_after_closure",
+        expect: Expect::Clean,
+        run: deferred_trial_reject_after_closure,
+    },
+    Check {
+        name: "deferred/trial_accept",
+        expect: Expect::Clean,
+        run: deferred_trial_accept,
+    },
+    Check {
+        name: "deferred/note_checks_after_accept",
+        expect: Expect::Diagnostic,
+        run: deferred_note_checks_after_accept,
     },
     Check {
         name: "classical/trial_fail",

@@ -1,0 +1,38 @@
+operation                                    median          min          max
+kopis768/keygen                            25.62 µs     17.63 µs     30.01 µs
+kopis768/encap                              7.55 µs      6.88 µs     16.10 µs
+kopis768/decap                             14.22 µs     13.53 µs     16.59 µs
+xiphos768/expand_secret_key                 3.61 µs      3.34 µs      3.93 µs
+xiphos768/public_key                       10.50 µs      9.66 µs     11.10 µs
+xiphos768/encap                            19.45 µs     17.59 µs     31.94 µs
+xiphos768/decap_accept                     30.56 µs     27.33 µs     44.67 µs
+xiphos768/decap_closure_fails              28.49 µs     25.93 µs     36.22 µs
+xiphos768/hash_ciphertext                   1.75 µs      1.58 µs      1.85 µs
+xiphos768/hash_64_bytes                     0.24 µs      0.21 µs      0.26 µs
+ironwood/note_commitment                  323.82 µs    289.87 µs    436.55 µs
+ironwood/trial_success                    932.90 µs    847.61 µs    987.69 µs
+ironwood/trial_fail                        94.87 µs     85.72 µs    138.08 µs
+hybrid/encrypt_note                       210.82 µs    199.85 µs    219.16 µs
+hybrid/trial_success                      962.03 µs    885.34 µs   1002.69 µs
+hybrid/trial_reject_after_note            956.56 µs    876.02 µs   1001.93 µs
+hybrid/trial_fail_early_exit              100.84 µs     94.02 µs    104.90 µs
+hybrid/trial_fail_dummy_work              957.86 µs    884.19 µs    996.26 µs
+deferred/trial_success                    975.32 µs    913.96 µs   1110.38 µs
+deferred/trial_reject_after_closure       101.68 µs     93.40 µs    108.91 µs
+deferred/trial_fail                       100.02 µs     92.28 µs    158.33 µs
+
+hybrid_fail_early_exit / ironwood_fail                                              1.06
+hybrid_fail_dummy_work / ironwood_fail                                             10.10
+hybrid_fail_dummy_work - note_commitment                                          634.04 µs
+(hybrid_fail_dummy_work - note_commitment) / ironwood_fail                          6.68
+(ironwood_fail + hybrid_fail_dummy_work) / ironwood_fail                           11.10
+xiphos_decap_closure_fails / hybrid_fail_dummy_work                                 0.03
+deferred_fail / ironwood_fail                                                       1.05
+deferred_reject_after_closure / ironwood_fail                                       1.07
+deferred_reject_after_closure - deferred_fail                                       1.66 µs
+hybrid_reject_after_note - hybrid_fail_early_exit                                 855.72 µs
+hash_ciphertext / xiphos_decap_closure_fails                                        0.06
+hybrid_fail_dummy_work - hybrid_fail_early_exit                                   857.02 µs
+2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)             0.76
+
+31 batches of about 20 ms per operation; one thread; see crates/xiphos-bench.

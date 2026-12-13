@@ -12,7 +12,7 @@ TOOLCHAIN := 1.97.0
 ARTIFACTS := artifacts
 
 .PHONY: help toolchain submodules check test vendor-check vendor-check-upstream lint \
-        vectors vectors-check kopis-ct kopis-bench ct bench env-report clean
+        vectors vectors-check kopis-ct kopis-bench ct bench measurements env-report clean
 
 help:
 	@echo "make check                  run every test (the command for reviewers and judges)"
@@ -21,6 +21,7 @@ help:
 	@echo "make toolchain              install the pinned Rust toolchain ($(TOOLCHAIN))"
 	@echo "make vendor-check-upstream  compare vendor/kopis with upstream kopis-rs (needs network)"
 	@echo "make bench                  cost of one trial decryption, conventional and hybrid -> $(ARTIFACTS)/bench"
+	@echo "make measurements           regenerate docs/measurements/TABLE.md from the recorded runs"
 	@echo "make ct                     Valgrind check of Xiphos and of note decryption -> $(ARTIFACTS)/ct"
 	@echo "make kopis-ct               Kopis constant-time baseline under Valgrind -> $(ARTIFACTS)/ct"
 	@echo "make kopis-bench            Kopis-768 benchmark baseline -> $(ARTIFACTS)/bench"
@@ -93,6 +94,15 @@ bench: env-report
 	@mkdir -p $(ARTIFACTS)/bench
 	cargo build --locked --release --package xiphos-bench
 	target/release/xiphos-bench --json $(ARTIFACTS)/bench/trial-decryption.json 2>&1 | tee $(ARTIFACTS)/bench/trial-decryption.txt
+
+# Recorded runs, side by side. Every directory under docs/measurements/ that holds a
+# trial-decryption.json becomes one column. FINDINGS.md quotes this table instead of numbers
+# copied by hand.
+measurements:
+	cargo build --locked --release --package xiphos-bench
+	target/release/xiphos-bench --table $$(for d in docs/measurements/*/; do [ -f "$$d/trial-decryption.json" ] && printf '%s ' "$${d%/}"; done) > docs/measurements/TABLE.md.tmp
+	mv docs/measurements/TABLE.md.tmp docs/measurements/TABLE.md
+	@cat docs/measurements/TABLE.md
 
 # Secret-dependent branches and memory accesses, by Valgrind taint tracking. The Xiphos checks
 # must be clean; the note-decryption checks record what third-party code does. Both Kopis

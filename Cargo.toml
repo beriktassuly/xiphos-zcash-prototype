@@ -47,6 +47,10 @@ ff = "0.14"
 blake2b_simd = "1"
 chacha20poly1305 = { version = "0.11", default-features = false }
 rand_core = { version = "0.10", default-features = false }
+# The two halves of the AEAD, at the versions chacha20poly1305 itself uses, for the experimental
+# decryption that selects on the tag instead of branching on it.
+chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
+poly1305 = { version = "0.9", default-features = false }
 
 # Optimised like a release build, with full debug information so that Valgrind can name the
 # function and line of what it reports. Used only by scripts/ct-xiphos.sh.

@@ -80,7 +80,8 @@ heights that would make that possible
 | Unified Address encoding of the receiver, transaction format, Sapling | not started |
 | Cost of one trial decryption, conventional and hybrid, successful and failed ([`crates/xiphos-bench`](crates/xiphos-bench/src/main.rs), `make bench`) | **done**; results in [`docs/measurements/`](docs/measurements/README.md) |
 | Valgrind taint check: Xiphos must be clean, note decryption is recorded ([`crates/xiphos-ct`](crates/xiphos-ct/src/main.rs), `make ct`) | **done**; Xiphos clean on both Kopis backends, results in [`docs/measurements/`](docs/measurements/README.md) |
-| Findings | seven: four confirmed by tests, three measured; see [`FINDINGS.md`](FINDINGS.md) |
+| **Experiment, not part of the draft:** note checks moved behind Xiphos's validation, with an authenticated decryption that selects instead of branching ([`deferred.rs`](crates/xiphos-zcash/src/deferred.rs)) | **done**: same answers as the drafted order, clean under Valgrind up to the release of the outcome, measured; no security analysis (FINDINGS U-12) |
+| Findings | seven: four confirmed by tests, three measured; and one measured question to the authors (U-12); see [`FINDINGS.md`](FINDINGS.md) |
 
 ## 3. Submitted version
 
@@ -115,7 +116,7 @@ What `make check` does:
 |---|---|
 | `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
 | `sha256sum --check` in `vectors/` | the two vector files are the recorded ones |
-| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says. The failed-trial cost model changes the work and never the answer; the Valgrind log parser reads a sample log correctly |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says. The failed-trial cost model changes the work and never the answer; the Valgrind log parser reads a sample log correctly. The experimental deferred order gives the same answer as the drafted one on every scenario and note vector, and its selecting AEAD agrees with `chacha20poly1305` on nine lengths and every single-bit change |
 | `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
 
 Optional:
@@ -126,6 +127,7 @@ make vectors                 # regenerate vectors/ from crates/xiphos-vectors (n
 make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
 make bench                   # cost of one trial decryption, conventional and hybrid -> artifacts/bench/
 make ct                      # Valgrind: Xiphos (must be clean) and note decryption  -> artifacts/ct/
+make measurements            # regenerate docs/measurements/TABLE.md from the recorded runs
 make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
 make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
 ```
@@ -177,6 +179,10 @@ This repository makes no such claim either.
 * The variant with `m` in `C^out` is an experiment of this repository to make finding F-03
   concrete. It is not in the draft, changes a field length of the transaction format and has
   had no security analysis.
+* The deferred order of note decryption (`xiphos_zcash::deferred`) is likewise an experiment
+  and not in the draft. That it gives the same answers, runs clean under Valgrind up to the
+  release of the outcome and costs about as much as a conventional failed trial is measured;
+  that it is *safe* is not claimed and has not been analysed (FINDINGS U-12).
 * The classical key agreement is recomputed with `pasta_curves`, because `orchard` does not
   export the shared secret as bytes. It is tested against `orchard`, but it is one more piece
   of code that upstream's own tests do not cover.
