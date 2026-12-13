@@ -74,10 +74,12 @@ heights that would make that possible
 | Baselines for Kopis only: constant-time check under Valgrind, Kopis-768 benchmark | **done** (`make kopis-ct`, `make kopis-bench`) |
 | Xiphos-768: diversified keys, encapsulation, closure-based decapsulation with the fallback path and the deferred re-encryption check ([`crates/xiphos`](crates/xiphos/src/kem.rs)) | **done**, tested; not checked for constant-time behaviour yet |
 | Test vectors for Xiphos-768, including ciphertexts that must be rejected although the enclosing decryption succeeds ([`vectors/`](vectors/README.md)) | **done** |
-| Hybrid Orchard note encryption, viewing-key derivation, receivers | not started |
-| Test vectors for hybrid notes | not started |
+| `ivk^X`, the 96-byte hybrid IVK, the 1,035-byte hybrid receiver, `KDF^XOrchard`, hybrid encryption and decryption of Ironwood notes, on top of the `orchard` crate ([`crates/xiphos-zcash`](crates/xiphos-zcash/src/lib.rs)) | **done**, tested; the note-decryption closure is not constant-time |
+| Recovery with an outgoing viewing key: as drafted, and an experimental variant with `m` in `C^out` that is **not part of the draft** ([`ovk.rs`](crates/xiphos-zcash/src/ovk.rs)) | **done** as a test of both variants |
+| Test vectors for hybrid notes ([`vectors/hybrid-orchard.json`](vectors/README.md)) | **done** |
+| Unified Address encoding of the receiver, transaction format, Sapling | not started |
 | Cost of a trial decryption, constant-time check of the composition | not started |
-| Findings | two confirmed by tests; see [`FINDINGS.md`](FINDINGS.md) |
+| Findings | four confirmed by tests; see [`FINDINGS.md`](FINDINGS.md) |
 
 ## 3. Submitted version
 
@@ -111,8 +113,8 @@ What `make check` does:
 | Step | What it establishes |
 |---|---|
 | `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
-| `sha256sum --check` in `vectors/` | the Xiphos vector file is the recorded one |
-| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01) |
+| `sha256sum --check` in `vectors/` | the two vector files are the recorded ones |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says |
 | `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
 
 Optional:
@@ -138,7 +140,8 @@ author's earlier projects.
 **Third-party code and data.** The Kopis KEM is the vendored `kopis-rs` crate by Michael
 Rosenberg (MIT OR Apache-2.0) with one additive patch that exports the internal functions
 Xiphos is built from ([`patches/kopis/0001-hazmat.patch`](patches/kopis/0001-hazmat.patch));
-the per-vector test logic for Kopis is adapted from its known-answer test. The C2SP/CCTV vectors are a git submodule and are not redistributed. The
+the per-vector test logic for Kopis is adapted from its known-answer test. Zcash keys, notes and commitments come from the `orchard` crate at a pinned
+git revision and from `zcash_note_encryption`, as ordinary Cargo dependencies. The C2SP/CCTV vectors are a git submodule and are not redistributed. The
 full list, with revisions and licences, is in [`THIRD-PARTY.md`](THIRD-PARTY.md) and
 [`vendor/README.md`](vendor/README.md).
 
@@ -149,8 +152,9 @@ it was committed, and is responsible for the result. All code was reviewed by th
 
 ## 6. Privacy and limitations
 
-**What the project handles.** Only public data: published test vectors and, in later stages,
-keys derived from fixed public test seeds. There are no private keys, seed phrases, API keys or
+**What the project handles.** Only public data: published test vectors and keys derived from
+fixed public test patterns and labels. The hybrid vector file contains viewing keys of such
+test accounts; they control nothing on any network. There are no private keys, seed phrases, API keys or
 personal data in the repository, and the code never contacts a node or a wallet.
 
 **What the proposal protects, and who it depends on.** The privacy properties under study come
@@ -161,8 +165,18 @@ This repository makes no such claim either.
 
 **Limitations at this commit.**
 
-* Xiphos-768 is implemented, but only as a KEM: there is no note encryption, no viewing-key
-  derivation and no address encoding yet (see [Status](#status)).
+* Only Orchard keys with Ironwood notes are covered. There is no Sapling, no Unified Address
+  encoding around the receiver, no transaction format and no batch scanning (see
+  [Status](#status)). Nothing here builds, signs or sends a transaction.
+* The closure that note decryption hands to Xiphos is **not** constant-time: it uses
+  `orchard`'s note parsing, which returns early. The draft requires otherwise
+  ([`draft-str4d-full-pq-privacy.md:347-350`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L347-L350)).
+* The variant with `m` in `C^out` is an experiment of this repository to make finding F-03
+  concrete. It is not in the draft, changes a field length of the transaction format and has
+  had no security analysis.
+* The classical key agreement is recomputed with `pasta_curves`, because `orchard` does not
+  export the shared secret as bytes. It is tested against `orchard`, but it is one more piece
+  of code that upstream's own tests do not cover.
 * The Xiphos code is written to avoid secret-dependent branches and uses constant-time
   selection and comparison, but this has **not** been checked with any tool yet. Do not read
   it as constant-time.
@@ -171,7 +185,7 @@ This repository makes no such claim either.
   ([`draft-str4d-xiphos.md:276-277`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L276-L277));
   it exists for tests. `SecretKey::decap` takes a closure that reports success as a
   constant-time flag instead.
-* The Xiphos vectors are produced and checked by the same implementation. They pin its
+* The vectors are produced and checked by the same implementation. They pin its
   behaviour and let another implementation compare; they are not an independent confirmation
   that this implementation reads the draft correctly.
 * The assurances of upstream `kopis-rs` (Lean proofs, constant-time checks) are about Kopis as

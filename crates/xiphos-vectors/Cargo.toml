@@ -1,6 +1,6 @@
 [package]
 name = "xiphos-vectors"
-description = "Deterministic generator and checker for the Xiphos-768 test vectors in vectors/."
+description = "Deterministic generator and checker for the test vectors in vectors/."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 xiphos.workspace = true
+xiphos-zcash.workspace = true
+orchard.workspace = true
 kopis.workspace = true
 turboshake.workspace = true
 hex.workspace = true

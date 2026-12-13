@@ -53,16 +53,18 @@ vendor-check-upstream:
 # them; `make check` verifies the checksum here and, in the test suite, that the committed file
 # is byte-for-byte what the generator produces and that every vector behaves as it says.
 vectors:
-	cargo run --locked --quiet --package xiphos-vectors > vectors/xiphos768.json.tmp
+	cargo run --locked --quiet --package xiphos-vectors -- xiphos768 > vectors/xiphos768.json.tmp
 	mv vectors/xiphos768.json.tmp vectors/xiphos768.json
-	cd vectors && sha256sum xiphos768.json > SHA256SUMS
+	cargo run --locked --quiet --package xiphos-vectors -- hybrid-orchard > vectors/hybrid-orchard.json.tmp
+	mv vectors/hybrid-orchard.json.tmp vectors/hybrid-orchard.json
+	cd vectors && sha256sum xiphos768.json hybrid-orchard.json > SHA256SUMS
 	@cat vectors/SHA256SUMS
 
 vectors-check:
 	cd vectors && sha256sum --check --strict SHA256SUMS
 
 lint:
-	cargo fmt --check --package xiphos --package xiphos-vectors
+	cargo fmt --check --package xiphos --package xiphos-zcash --package xiphos-vectors
 	cargo clippy --locked --workspace --all-targets -- -D warnings
 
 env-report:

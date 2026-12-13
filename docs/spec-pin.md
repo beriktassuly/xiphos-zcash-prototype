@@ -21,6 +21,8 @@ the commits above.
 |---|---|---|
 | `kopis-rs` | `86094b47dbffb57c0d6230fb98897af363dfef57` | Vendored in `vendor/kopis`; `scripts/check-vendor.sh` |
 | C2SP/CCTV | `b88c4b206254ac543df240097e0f1fcc6a664821` | Git submodule `third_party/cctv`; the three Kopis vector files are additionally pinned by SHA-256 in `crates/xiphos/tests/kopis_kat.rs` |
+| `zcash/orchard` | `02fdc586271ee0f96b2df39d79913d3a38657e68` (crate version `0.17.0-pre.0`) | Cargo git dependency with `rev`, recorded in `Cargo.lock`; built without default features, so without the proving system. The first revision with Ironwood notes (lead byte `0x03`); no released version has them |
+| `zcash_note_encryption` | 0.5.1 | `Cargo.lock`. Used for its `Domain` trait, and in tests as the conventional encryption and recovery to compare against |
 | Rust toolchain | 1.97.0 | `rust-toolchain.toml` |
 | Rust dependencies | — | `Cargo.lock` (and `vendor/kopis/Cargo.lock` for upstream's own tests and harnesses) |
 
@@ -28,6 +30,4 @@ the commits above.
 
 | What | Revision intended | Why |
 |---|---|---|
-| `zcash/orchard` | `02fdc586271ee0f96b2df39d79913d3a38657e68` (crate version `0.17.0-pre.0`) | Orchard and Ironwood note plaintexts, commitments and the classical note encryption that the hybrid scheme extends |
-| `zcash_note_encryption` | 0.5.1 | The classical trial-decryption path used as the benchmark baseline |
 | Zcash protocol specification | `zcash/zips` commit `22db6bef93e20ac7863da424ae08a020a546978b`, `protocol/protocol.tex` | Security requirements for in-band secret distribution (IND-CCA2 and key privacy) |

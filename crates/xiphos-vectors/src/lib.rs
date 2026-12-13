@@ -1,4 +1,5 @@
-//! Test vectors for Xiphos-768 (`vectors/xiphos768.json`).
+//! Test vectors: Xiphos-768 in this module (`vectors/xiphos768.json`) and the hybrid Orchard
+//! construction in [`hybrid`] (`vectors/hybrid-orchard.json`).
 //!
 //! The vectors are a pure function of this file: every input is expanded from a fixed label, so
 //! regenerating them always gives the same bytes. `tests/vectors.rs` checks that the committed
@@ -26,6 +27,8 @@
 //! the re-encryption check of Xiphos stands between a crafted ciphertext and acceptance. An
 //! implementation that accepts whenever the closure succeeds passes every other vector and
 //! fails these.
+
+pub mod hybrid;
 
 use serde::{Deserialize, Serialize};
 use turboshake::CTurboShake256;
@@ -149,7 +152,7 @@ pub const KIND_CLOSURE_FAILS: &str = "reject-closure-fails";
 pub const KIND_AFTER_SUCCESS: &str = "reject-after-closure-success";
 
 /// Expands a label into `N` bytes. All vector inputs come from here.
-fn bytes<const N: usize>(label: &str) -> [u8; N] {
+pub(crate) fn bytes<const N: usize>(label: &str) -> [u8; N] {
     let mut hasher = CTurboShake256::<0x1f>::default();
     hasher.update(b"xiphos-zcash-prototype/vectors/v1/");
     hasher.update(label.as_bytes());
@@ -530,8 +533,8 @@ pub fn generate() -> VectorFile {
     }
 }
 
-/// The exact bytes of `vectors/xiphos768.json`.
-pub fn render(file: &VectorFile) -> String {
+/// The exact bytes of a vector file: pretty-printed JSON and a final newline.
+pub fn render<T: Serialize>(file: &T) -> String {
     let mut out = serde_json::to_string_pretty(file).expect("vectors serialize");
     out.push('\n');
     out

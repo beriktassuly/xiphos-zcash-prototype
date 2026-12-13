@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/xiphos", "crates/xiphos-vectors"]
+members = ["crates/xiphos", "crates/xiphos-zcash", "crates/xiphos-vectors"]
 # `vendor/kopis` keeps upstream's own manifest unchanged (it is a workspace root with its
 # constant-time harness as a member), so it stays outside this workspace and is consumed as a
 # path dependency. See vendor/README.md.
@@ -27,3 +27,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
 xiphos = { path = "crates/xiphos" }
+xiphos-zcash = { path = "crates/xiphos-zcash" }
+
+# The Zcash side. `orchard` is taken at the revision that implements Ironwood notes (lead byte
+# 0x03, ZIP 2005); no released version does. Without its default features it does not pull in
+# the proving system. The other crates are the ones `orchard` itself uses at that revision.
+orchard = { git = "https://github.com/zcash/orchard.git", rev = "02fdc586271ee0f96b2df39d79913d3a38657e68", default-features = false, features = ["std"] }
+zcash_note_encryption = "0.5.1"
+zcash_spec = "0.2.1"
+pasta_curves = "0.6"
+group = "0.14"
+ff = "0.14"
+blake2b_simd = "1"
+chacha20poly1305 = { version = "0.11", default-features = false }
+rand_core = { version = "0.10", default-features = false }

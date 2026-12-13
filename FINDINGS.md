@@ -86,26 +86,92 @@ only thing that tells the two apart.
 the precondition for a plaintext-checking attack; the attack itself is not implemented.
 **Suggestion:** include vectors of this kind in the ZIP's test-vector set.
 
+### F-03. An outgoing viewing key cannot recover a hybrid note — `confirmed`
+
+**Draft:** F:308-310 (the note key is derived from the Xiphos shared secret of
+`XiphosEncap(m, pk^X_d)`, with `m` sampled independently of everything else in the note),
+F:312-320 (`C^out` is built exactly as for a conventional note: `op = pk_d || esk`),
+F:325-416 (decryption is specified for an incoming viewing key only; no operation in the draft
+reads `C^out`).
+**Observation:** `C^out` is still produced, and it still opens under the outgoing viewing key,
+but what it contains is no longer enough. `pk_d` and `esk` give the classical shared secret;
+the note key also needs `ss^X`, which is a function of `m` and `ct^X` (X:199-200). `m` is not
+in `op`, and the only other way to `ss^X` is decapsulation with the recipient's `ivk^X`. So a
+sender who restores a wallet from seed, or anyone holding only the outgoing viewing key, can
+tell that a hybrid output is theirs, learns `pk_d`, and cannot read the value or the memo.
+**Evidence:** `crates/xiphos-zcash/tests/ovk_recovery.rs`:
+* `v1_c_out_is_the_conventional_c_out` — the drafted `C^out` is byte for byte the one
+  `zcash_note_encryption` produces for a conventional Ironwood output with the same note;
+* `v1_c_out_does_not_depend_on_m` — two encryptions that differ only in `m` have different
+  `ct^X` and `C^enc` and the identical `C^out`;
+* `v1_conventional_ovk_recovery_fails_on_a_hybrid_output` — the existing recovery routine of
+  `zcash_note_encryption`, with the right key, returns nothing for a hybrid output and
+  recovers the same note from a conventional one;
+* `v1_recovery_completes_only_with_m` — given `m` from outside the output, recovery
+  succeeds; with any other value it fails.
+**Why it matters:** outgoing-viewing-key recovery is how a wallet restored from seed shows what
+it sent and to whom, and what an auditor holding a full viewing key sees of outgoing payments.
+For hybrid outputs that capability is gone, and the draft does not say so.
+**Question for the authors:** is this intended? If it is, a sentence saying so, and that `C^out`
+of a hybrid output is not sufficient for recovery, would prevent wallets from relying on it.
+**If it is not intended, one possible change** (implemented here as an experiment, in
+`xiphos_zcash::ovk`, **not part of the draft**): encrypt `op' = pk_d || esk || m`. `C^out`
+grows from 80 to 112 bytes. Recovery then needs no Xiphos key at all, because the Xiphos
+shared secret does not depend on the public key. Tests: `v2_ovk_alone_recovers_the_note`,
+`v2_rejections`, `v2_extends_the_drafted_plaintext`.
+**What the experiment does not settle:** it changes the length of a field of the transaction
+format; it has had no security analysis; `m` becomes protected by `PRF^ock` and the AEAD
+instead of by Xiphos, so (our reading, not an analysis) the confidentiality of the note
+against a quantum adversary then also rests on the outgoing viewing key staying secret; and recovery does not validate `ct^X`, which it could only
+do with the recipient's Xiphos public key
+(`v2_ct_x_can_be_checked_only_with_the_recipients_public_key`).
+
+### F-04. A receiver whose two halves do not belong together yields a payment its recipient rejects — `confirmed`
+
+**Draft:** F:198-200 (a hybrid receiver is a payment address followed by `pk^X_d`), F:211-213
+(consumers must reject a receiver whose `(d, pk_d)` or `pk^X_d` encoding is invalid), F:456-459
+(a sender "cannot establish its relationship to `d` without the recipient's secret key"),
+F:491-497 (the Xiphos public key is not in the note commitment; whether recipient-key
+substitution is prevented "requires separate analysis").
+**Observation:** two things, both reproduced.
+1. For Xiphos-768 there is no invalid `pk^X_d` encoding. A public key is 960 bytes of packed
+   10-bit coefficients, all values of which are in range, and a 32-byte seed; every 992-byte
+   string parses. The requirement of F:211-213 can therefore only ever reject on length and on
+   the classical half.
+2. If the Xiphos half is the recipient's own key for a *different* diversifier, the sender's
+   output decrypts as a note in full — key, plaintext, ephemeral key and commitment all check
+   — and is then rejected by the re-encryption check of Xiphos, as the draft requires. If the
+   Xiphos half is someone else's key, the recipient cannot derive the note key at all. In both
+   cases the recipient's wallet does not see the payment, and nothing visible to the sender
+   distinguishes the receiver from a good one.
+**Evidence:** `crates/xiphos-zcash/tests/keys_and_receivers.rs`,
+`receiver_parsing_rejects_what_it_can`; `crates/xiphos-zcash/tests/hybrid_notes.rs`,
+`mismatched_receiver_halves_are_rejected_after_the_note_decrypts` and
+`foreign_xiphos_key_in_a_receiver_makes_the_note_unreadable`; vector `note-after-decrypt-0` in
+`vectors/hybrid-orchard.json`.
+**Why it matters, and how much:** the draft already says the sender cannot check the
+relationship; it does not say what happens when the relationship does not hold. The
+consequence is a payment that exists on chain and that the recipient's scanning never reports.
+This needs a receiver that was assembled wrongly on purpose or by a faulty implementation: a
+Unified Address carries a checksum (ZIP 316), so transmission errors are not the concern. A
+party who can substitute a whole address can redirect a payment in any address scheme; what is
+specific here is that substituting only the Xiphos half leaves the classical half, which is
+the part a user might compare, unchanged.
+This is one concrete case of the recipient-key substitution that F:491-497 leaves open: it
+shows the substitution is not detected by the sender and is detected, by rejection, on the
+recipient's side.
+**Suggestion:** state the consequence next to F:456-459, and say in F:211-213 that for the
+selected parameter set no `pk^X_d` encoding is invalid, so that implementers do not look for a
+check that does not exist. A test vector of this kind (`note-after-decrypt-0`) exercises the
+rejection path of the note-level closure.
+**Related:** U-09.
+
 ## Under investigation
 
-U-05 and U-10 have become F-02 and F-01.
+U-01, U-05 and U-10 have become F-03, F-02 and F-01.
 
 The entries below are a work plan, not results. Each is listed with the draft lines it concerns
 and with what would settle it.
-
-### U-01. Recovery of an outgoing hybrid note with the outgoing viewing key — `textual`, test pending
-
-**Draft:** F:308 (the KEM randomness `m` is sampled independently of the note's other
-randomness), F:319-320 (the outgoing plaintext is `pk_d ‖ esk`), F:293-416 (the sections on
-encryption, decryption with an incoming viewing key, and batch trial decryption; there is no
-section on decryption with an outgoing viewing key).
-**Observation so far:** the note key depends on the Xiphos shared secret, which depends on `m`;
-`m` is not part of the outgoing ciphertext and is not derivable from its contents.
-**What would settle it:** a test that follows the draft literally and tries to recover a sent
-hybrid note from the outgoing viewing key, and the same test with `m` appended to the outgoing
-plaintext.
-**Question for the authors:** is losing outgoing-viewing-key recovery for hybrid outputs
-intended?
 
 ### U-02. Cost of a failed trial decryption — not yet measured
 
@@ -154,9 +220,11 @@ reduces to, and how the number of published addresses enters it.
 F:429-431 (conventional outputs carry 1,088 random bytes), F:441-443 (compact scanning data
 contains `ct_x`).
 
-### U-08. Address size — not yet measured
+### U-08. Address size — receiver confirmed at 1,035 bytes, encoded address not yet measured
 
 **Draft:** F:197-200 (a hybrid receiver is 1,035 bytes).
+**State:** the Receiver Encoding produced here is 1,035 bytes (`receiver_encoding`). The length
+of the Unified Address string that carries it has not been measured.
 
 ### U-09. Recipient-key context in the hybrid KDF — `question`
 
@@ -185,5 +253,15 @@ be checked.
   under it (X:249-256), exactly as on success. Since acceptance is `ok AND equal` (X:257), the
   outcome of that comparison never affects the result; the path exists to make the work done
   independent of the closure outcome.
+* **Closure of the note decryption.** The closure that `HybridIvk::try_decrypt` hands to Xiphos
+  is not constant-time: it calls `orchard`'s note parsing and returns early on the first
+  failed check. The draft requires failures to be accumulated (F:347-350). Whether that can be
+  met with the existing `orchard` code is U-03.
+* **Key agreement and internal full viewing key.** `orchard` does not export the shared
+  secret of its key agreement as bytes, nor `rivk_internal`. Both are needed (F:260-261,
+  F:178-179) and are recomputed in `crates/xiphos-zcash`, with tests that tie them back to
+  `orchard`: a conventional ciphertext made by `orchard` opens under the recomputed secret,
+  and the recomputed internal full viewing key has the internal incoming viewing key and
+  addresses as its external ones.
 * **Diversifier length.** Key derivation and decapsulation are generic over the diversifier
   length (X:150-156); vectors and the Zcash integration use 11 bytes.
