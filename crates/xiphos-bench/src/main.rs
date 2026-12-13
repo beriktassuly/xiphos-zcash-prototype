@@ -17,19 +17,36 @@
 //! # What "trial" means here
 //!
 //! A scanning wallet tries every output on chain with each of its viewing keys; almost all
-//! trials fail. The rows named `trial_fail_*` are that case: a key that does not own the
+//! trials fail. The rows named `trial_fail*` are that case: a key that does not own the
 //! output.
 //!
-//! * `ironwood/trial_fail` is today's cost: key agreement, KDF, and an authenticated
-//!   decryption that fails and returns at once.
-//! * `hybrid/trial_fail_early_exit` is the draft's construction with a closure that also
-//!   returns at the first failed check. The draft does not allow this (F:347-350).
-//! * `deferred/*` rows are an experiment of this repository that is **not part of the
-//!   draft** (`xiphos_zcash::deferred`): the closure is only KDF, a selecting authenticated
-//!   decryption and the diversifier, and the note checks run after Xiphos has accepted.
+//! # Three baselines
+//!
+//! "A failed conventional trial" is measured three ways, because the code that computes it
+//! differs and the difference is not small:
+//!
+//! * `ironwood/trial_fail` — `orchard` and `zcash_note_encryption`, one trial at a time.
+//!   This path builds a window table for the ephemeral key and multiplies with it.
+//! * `ironwood/batch_trial_fail` — the same crates through their batch interface, 64 outputs
+//!   per call, per output. The batch prepares the ephemeral keys together.
+//! * `baseline/trial_fail` — this repository's own classical code
+//!   (`xiphos_zcash::baseline`), one trial at a time: one plain scalar multiplication.
+//!
+//! The hybrid rows are built on the third. So ratios to `baseline/trial_fail` show what the
+//! draft adds; ratios to the other two also contain the difference between two
+//! implementations of the same key agreement. The `step/` rows show where that difference
+//! is.
+//!
+//! # The hybrid rows
+//!
+//! * `hybrid/trial_fail_early_exit` is the draft's construction with a closure that returns
+//!   at the first failed check. The draft does not allow this (F:347-350).
 //! * `hybrid/trial_fail_dummy_work` adds, after the failed check, the remaining steps of note
 //!   decryption on a dummy plaintext. It models the cost of what the draft requires; it is
 //!   not a constant-time implementation.
+//! * `deferred/*` rows are an experiment of this repository that is **not part of the
+//!   draft** (`xiphos_zcash::deferred`): the closure is only KDF, a selecting authenticated
+//!   decryption and the diversifier, and the note checks run after Xiphos has accepted.
 
 use std::{
     hint::black_box,
@@ -37,6 +54,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use chacha20poly1305::{AeadInOut, ChaCha20Poly1305, Nonce};
 use kopis::kem_traits::{
     Decapsulate, DecapsulationKey, Decapsulator, EncapsulationKey, KeyExport, KeyInit, TryKeyInit,
 };
@@ -59,8 +77,9 @@ use xiphos::{ClosureOutput, SecretKey};
 use xiphos_zcash::{
     FailureWork, HybridIvk, HybridOutput, HybridReceiver, encrypt_note, encrypt_outgoing,
 };
+use xiphos_zcash::{baseline::kdf_orchard, deferred::sym_decrypt_select, kdf_x_orchard};
 use zcash_note_encryption::{
-    EphemeralKeyBytes, NoteEncryption, ShieldedOutput, try_note_decryption,
+    Domain, EphemeralKeyBytes, NoteEncryption, ShieldedOutput, try_note_decryption,
 };
 
 mod table;
@@ -119,6 +138,15 @@ fn measure(name: &'static str, what: &'static str, mut op: impl FnMut()) -> Row 
     }
 }
 
+/// Divides a row's times by `items`, for an operation that handles `items` things per call.
+fn per_item(mut row: Row, items: usize) -> Row {
+    let k = items as f64;
+    row.median_ns /= k;
+    row.min_ns /= k;
+    row.max_ns /= k;
+    row
+}
+
 /// The full viewing key of benchmark account `n` (a fixed public pattern, not a secret).
 fn fvk(n: u8) -> FullViewingKey {
     let sk = Option::<SpendingKey>::from(SpendingKey::from_bytes([n; 32]))
@@ -151,8 +179,8 @@ impl ShieldedOutput<IronwoodDomain> for Conventional {
 
 #[derive(Serialize)]
 struct Derived {
-    name: &'static str,
-    what: &'static str,
+    name: String,
+    what: String,
     value: f64,
     unit: &'static str,
 }
@@ -248,6 +276,46 @@ fn main() -> ExitCode {
     let owner_prepared = owner.ivk_c().prepare();
     let stranger_prepared = stranger.ivk_c().prepare();
 
+    // The conventional output as this crate's own conventional decryption reads it.
+    let mut conventional_as_output = hybrid.clone();
+    conventional_as_output.enc_ciphertext = conventional_enc.0;
+
+    // A batch of conventional outputs for orchard's batched scanning, which prepares the
+    // ephemeral keys together and shares work that a single trial repeats.
+    const BATCH: usize = 64;
+    let batch: Vec<(IronwoodDomain, Conventional)> = (0..BATCH)
+        .map(|_| {
+            (
+                IronwoodDomain::for_compact_action(&CompactAction::from_parts(
+                    Option::<Nullifier>::from(Nullifier::from_bytes(&hybrid.nf_old)).expect("nf"),
+                    cmx,
+                    EphemeralKeyBytes(hybrid.ephemeral_key),
+                    conventional_enc.0[..52].try_into().expect("52 bytes"),
+                )),
+                Conventional {
+                    ephemeral_key: hybrid.ephemeral_key,
+                    cmx,
+                    enc: conventional_enc,
+                    domain: IronwoodDomain::for_compact_action(&CompactAction::from_parts(
+                        Option::<Nullifier>::from(Nullifier::from_bytes(&hybrid.nf_old))
+                            .expect("nf"),
+                        cmx,
+                        EphemeralKeyBytes(hybrid.ephemeral_key),
+                        conventional_enc.0[..52].try_into().expect("52 bytes"),
+                    )),
+                },
+            )
+        })
+        .collect();
+    let stranger_batch_keys = [stranger.ivk_c().prepare()];
+
+    let epk_bytes = EphemeralKeyBytes(hybrid.ephemeral_key);
+    let prepared_epk =
+        IronwoodDomain::prepare_epk(IronwoodDomain::epk(&epk_bytes).expect("valid ephemeral key"));
+    let aead_key = [0x6bu8; 32];
+    let aead_ciphertext: [u8; 564] = hybrid.enc_ciphertext[..564].try_into().expect("564");
+    let aead_tag: [u8; 16] = hybrid.enc_ciphertext[564..].try_into().expect("16");
+
     // Everything below is checked once before it is timed: a benchmark of an operation that
     // does not do what its name says is worse than none.
     assert_eq!(
@@ -271,6 +339,26 @@ fn main() -> ExitCode {
             .is_none()
     );
     assert!(stranger.dummy_work_is_complete(&hybrid));
+    assert_eq!(
+        owner
+            .try_decrypt_conventional(&conventional_as_output)
+            .expect("owner decrypts conventionally")
+            .note,
+        note
+    );
+    assert!(
+        stranger
+            .try_decrypt_conventional(&conventional_as_output)
+            .is_none()
+    );
+    assert!(
+        zcash_note_encryption::batch::try_note_decryption(&stranger_batch_keys, &batch)
+            .iter()
+            .all(Option::is_none)
+    );
+    assert!(!bool::from(
+        sym_decrypt_select(&aead_key, &aead_ciphertext, &aead_tag).0
+    ));
     assert!(try_note_decryption(&conventional.domain, &owner_prepared, &conventional).is_some());
     assert!(try_note_decryption(&conventional.domain, &stranger_prepared, &conventional).is_none());
 
@@ -374,6 +462,93 @@ fn main() -> ExitCode {
             },
         ),
         measure(
+            "step/orchard_epk_decode",
+            "orchard: decode ephemeralKey to a curve point",
+            || {
+                black_box(IronwoodDomain::epk(black_box(&epk_bytes)));
+            },
+        ),
+        measure(
+            "step/orchard_epk_decode_and_prepare",
+            "orchard: decode ephemeralKey and build the window table a single trial uses",
+            || {
+                black_box(IronwoodDomain::prepare_epk(
+                    IronwoodDomain::epk(black_box(&epk_bytes)).expect("valid"),
+                ));
+            },
+        ),
+        measure(
+            "step/orchard_ka_agree_prepared",
+            "orchard: key agreement with a prepared viewing key and a prepared ephemeral key",
+            || {
+                black_box(IronwoodDomain::ka_agree_dec(
+                    &stranger_prepared,
+                    black_box(&prepared_epk),
+                ));
+            },
+        ),
+        measure(
+            "step/orchard_ka_agree_and_kdf",
+            "orchard: the same key agreement followed by the ordinary KDF",
+            || {
+                black_box(IronwoodDomain::kdf(
+                    IronwoodDomain::ka_agree_dec(&stranger_prepared, black_box(&prepared_epk)),
+                    &epk_bytes,
+                ));
+            },
+        ),
+        measure(
+            "step/own_ka_agree",
+            "this crate: decode ephemeralKey, multiply by the viewing key, encode the result",
+            || {
+                black_box(stranger.bench_key_agreement(black_box(&hybrid.ephemeral_key)));
+            },
+        ),
+        measure(
+            "step/kdf_orchard",
+            "the ordinary KDF: BLAKE2b-256 of 64 bytes",
+            || {
+                black_box(kdf_orchard(black_box(&m), &hybrid.ephemeral_key));
+            },
+        ),
+        measure(
+            "step/kdf_x_orchard",
+            "the hybrid KDF: BLAKE2b-256 of 96 bytes",
+            || {
+                black_box(kdf_x_orchard(black_box(&m), &hybrid.ephemeral_key, &ss_x));
+            },
+        ),
+        measure(
+            "step/aead_reject",
+            "chacha20poly1305 on a 564-byte note ciphertext with a key that does not fit: \
+             compute the tag, compare, return",
+            || {
+                let mut buf = aead_ciphertext;
+                black_box(
+                    ChaCha20Poly1305::new(&aead_key.into())
+                        .decrypt_inout_detached(
+                            &Nonce::default(),
+                            &[],
+                            (&mut buf[..]).into(),
+                            &aead_tag.into(),
+                        )
+                        .is_ok(),
+                );
+            },
+        ),
+        measure(
+            "step/aead_select_reject",
+            "EXPERIMENT: the selecting authenticated decryption on the same input: compute \
+             the tag, compare, apply the keystream anyway, select",
+            || {
+                black_box(sym_decrypt_select(
+                    black_box(&aead_key),
+                    &aead_ciphertext,
+                    &aead_tag,
+                ));
+            },
+        ),
+        measure(
             "ironwood/note_commitment",
             "Orchard note commitment (Sinsemilla) of one note",
             || {
@@ -401,6 +576,37 @@ fn main() -> ExitCode {
                     &stranger_prepared,
                     black_box(&conventional),
                 ));
+            },
+        ),
+        per_item(
+            measure(
+                "ironwood/batch_trial_fail",
+                "conventional Ironwood trial decryption of someone else's outputs through \
+                 zcash_note_encryption's batch interface, 64 outputs and one key per call; \
+                 time per output. How wallets scan today",
+                || {
+                    black_box(zcash_note_encryption::batch::try_note_decryption(
+                        &stranger_batch_keys,
+                        black_box(&batch),
+                    ));
+                },
+            ),
+            BATCH,
+        ),
+        measure(
+            "baseline/trial_success",
+            "conventional Ironwood trial decryption of the wallet's own output, by this \
+             crate's classical code (no Xiphos)",
+            || {
+                black_box(owner.try_decrypt_conventional(black_box(&conventional_as_output)));
+            },
+        ),
+        measure(
+            "baseline/trial_fail",
+            "conventional Ironwood trial decryption of someone else's output, by this \
+             crate's classical code (no Xiphos): the same-code baseline for the hybrid rows",
+            || {
+                black_box(stranger.try_decrypt_conventional(black_box(&conventional_as_output)));
             },
         ),
         measure(
@@ -474,7 +680,9 @@ fn main() -> ExitCode {
             .expect("row exists")
             .median_ns
     };
-    let classical = median("ironwood/trial_fail");
+    let orchard_single = median("ironwood/trial_fail");
+    let orchard_batch = median("ironwood/batch_trial_fail");
+    let own_baseline = median("baseline/trial_fail");
     let early = median("hybrid/trial_fail_early_exit");
     let dummy = median("hybrid/trial_fail_dummy_work");
     let commitment = median("ironwood/note_commitment");
@@ -483,98 +691,124 @@ fn main() -> ExitCode {
     let reject_after = median("hybrid/trial_reject_after_note");
     let deferred_fail = median("deferred/trial_fail");
     let deferred_reject = median("deferred/trial_reject_after_closure");
-    let derived = vec![
+
+    // Three baselines for "a failed conventional trial", because they are computed by
+    // different code and differ:
+    //   baseline_fail        this crate's classical code, single trial. The hybrid rows use
+    //                        the same classical code, so ratios to it isolate what the draft
+    //                        adds.
+    //   ironwood_fail        orchard + zcash_note_encryption, single trial.
+    //   ironwood_batch_fail  the same crates through their batch interface, per output.
+    let bases: [(&'static str, f64); 3] = [
+        ("baseline_fail", own_baseline),
+        ("ironwood_fail", orchard_single),
+        ("ironwood_batch_fail", orchard_batch),
+    ];
+    let numerators: [(&'static str, &'static str, f64); 6] = [
+        (
+            "xiphos_decap_closure_fails",
+            "what the KEM adds to a failed trial",
+            xiphos_fail,
+        ),
+        (
+            "hybrid_fail_early_exit",
+            "failed hybrid trial, closure returns at the first failed check (not allowed by \
+             the draft)",
+            early,
+        ),
+        (
+            "hybrid_fail_dummy_work",
+            "failed hybrid trial with dummy work, orchard as it is (two note commitments)",
+            dummy,
+        ),
+        (
+            "(hybrid_fail_dummy_work - note_commitment)",
+            "failed hybrid trial with dummy work and ONE note commitment, as the draft's \
+             steps F:354-370 need",
+            dummy - commitment,
+        ),
+        (
+            "deferred_fail",
+            "EXPERIMENT, not in the draft: failed trial in the deferred order",
+            deferred_fail,
+        ),
+        (
+            "deferred_reject_after_closure",
+            "EXPERIMENT, not in the draft: closure succeeds and Xiphos rejects, deferred order",
+            deferred_reject,
+        ),
+    ];
+    let mut derived = Vec::new();
+    for (num_name, num_what, num) in numerators {
+        for (base_name, base) in bases {
+            derived.push(Derived {
+                name: format!("{num_name} / {base_name}"),
+                what: format!("{num_what}; relative to {base_name}"),
+                value: num / base,
+                unit: "ratio",
+            });
+        }
+    }
+    derived.extend([
         Derived {
-            name: "hybrid_fail_early_exit / ironwood_fail",
-            what: "failed hybrid trial with early exit, relative to today's failed trial",
-            value: early / classical,
-            unit: "ratio",
-        },
-        Derived {
-            name: "hybrid_fail_dummy_work / ironwood_fail",
-            what: "failed hybrid trial with dummy work, relative to today's failed trial",
-            value: dummy / classical,
-            unit: "ratio",
-        },
-        Derived {
-            name: "hybrid_fail_dummy_work - note_commitment",
-            what: "the failed trial with dummy work, with ONE note commitment instead of the \
-                   two that orchard computes (Note::from_parts validates the note through a \
-                   commitment, and the comparison with cmx computes it again); the draft's \
-                   steps F:354-370 need it once",
-            value: dummy - commitment,
+            name: "ironwood_fail - baseline_fail".into(),
+            what: "how much more a single conventional trial costs through orchard and \
+                   zcash_note_encryption than through this crate's classical code; see the \
+                   step/ rows for where it goes"
+                .into(),
+            value: orchard_single - own_baseline,
             unit: "ns",
         },
         Derived {
-            name: "(hybrid_fail_dummy_work - note_commitment) / ironwood_fail",
-            what: "the same, relative to today's failed trial: what a closure written for \
-                   the draft's steps, rather than reusing orchard as it is, would model",
-            value: (dummy - commitment) / classical,
-            unit: "ratio",
+            name: "hybrid_fail_early_exit - baseline_fail".into(),
+            what: "what the hybrid construction adds to a failed trial computed by the same \
+                   classical code; compare with xiphos768/decap_closure_fails"
+                .into(),
+            value: early - own_baseline,
+            unit: "ns",
         },
         Derived {
-            name: "(ironwood_fail + hybrid_fail_dummy_work) / ironwood_fail",
-            what: "an output of the new bundle variant is scanned both ways (F:413-414, \
-                   F:431-433): total per output and key, relative to today",
-            value: (classical + dummy) / classical,
-            unit: "ratio",
-        },
-        Derived {
-            name: "xiphos_decap_closure_fails / hybrid_fail_dummy_work",
-            what: "share of the failed trial with dummy work spent in Xiphos",
+            name: "xiphos_decap_closure_fails / hybrid_fail_dummy_work".into(),
+            what: "share of the failed trial with dummy work spent in Xiphos".into(),
             value: xiphos_fail / dummy,
             unit: "fraction",
         },
         Derived {
-            name: "deferred_fail / ironwood_fail",
-            what: "EXPERIMENT, not in the draft: failed trial in the deferred order, relative \
-                   to today's failed trial",
-            value: deferred_fail / classical,
-            unit: "ratio",
-        },
-        Derived {
-            name: "deferred_reject_after_closure / ironwood_fail",
-            what: "EXPERIMENT, not in the draft: closure succeeds and Xiphos rejects, in the \
-                   deferred order, relative to today's failed trial",
-            value: deferred_reject / classical,
-            unit: "ratio",
-        },
-        Derived {
-            name: "deferred_reject_after_closure - deferred_fail",
-            what: "EXPERIMENT, not in the draft: the timing difference between the two cases \
-                   in the deferred order; compare with the next row",
-            value: deferred_reject - deferred_fail,
-            unit: "ns",
-        },
-        Derived {
-            name: "hybrid_reject_after_note - hybrid_fail_early_exit",
-            what: "with an early-exit closure: how much longer a trial takes when the closure \
-                   succeeds and Xiphos then rejects, than when the closure fails. This is the \
-                   timing difference the draft's requirements exist to remove",
-            value: reject_after - early,
-            unit: "ns",
-        },
-        Derived {
-            name: "hash_ciphertext / xiphos_decap_closure_fails",
-            what: "share of one Xiphos decapsulation that the ciphertext hash accounts for: \
-                   what each additional viewing key saves by sharing it (X:409-419)",
-            value: hash_ct / xiphos_fail,
-            unit: "fraction",
-        },
-        Derived {
-            name: "hybrid_fail_dummy_work - hybrid_fail_early_exit",
-            what: "cost of the dummy note-decryption steps",
+            name: "hybrid_fail_dummy_work - hybrid_fail_early_exit".into(),
+            what: "cost of the dummy note-decryption steps".into(),
             value: dummy - early,
             unit: "ns",
         },
         Derived {
-            name: "2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)",
-            what: "share of the dummy steps taken by the two note commitments they contain \
-                   (one in note construction, one for the comparison with cmx)",
+            name: "2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)".into(),
+            what: "share of the dummy steps taken by the two note commitments they contain".into(),
             value: 2.0 * commitment / (dummy - early),
             unit: "fraction",
         },
-    ];
+        Derived {
+            name: "hybrid_reject_after_note - hybrid_fail_early_exit".into(),
+            what: "drafted order with an early-exit closure: extra time when the closure \
+                   succeeds and Xiphos rejects, over a failed trial. The timing difference \
+                   the draft's requirements exist to remove"
+                .into(),
+            value: reject_after - early,
+            unit: "ns",
+        },
+        Derived {
+            name: "deferred_reject_after_closure - deferred_fail".into(),
+            what: "EXPERIMENT, not in the draft: the same difference in the deferred order".into(),
+            value: deferred_reject - deferred_fail,
+            unit: "ns",
+        },
+        Derived {
+            name: "hash_ciphertext / xiphos_decap_closure_fails".into(),
+            what: "share of one Xiphos decapsulation that the ciphertext hash accounts for: \
+                   what each additional viewing key saves by sharing it (X:409-419)"
+                .into(),
+            value: hash_ct / xiphos_fail,
+            unit: "fraction",
+        },
+    ]);
 
     // ---------------------------------------------------------------- output
     println!(
@@ -593,8 +827,8 @@ fn main() -> ExitCode {
     println!();
     for d in &derived {
         match d.unit {
-            "ns" => println!("{:<78} {:>9.2} µs", d.name, d.value / 1e3),
-            _ => println!("{:<78} {:>9.2}", d.name, d.value),
+            "ns" => println!("{:<82} {:>9.2} µs", d.name, d.value / 1e3),
+            _ => println!("{:<82} {:>9.2}", d.name, d.value),
         }
     }
     println!();

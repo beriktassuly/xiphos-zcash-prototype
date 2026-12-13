@@ -108,7 +108,17 @@ tell that a hybrid output is theirs, learns `pk_d`, and cannot read the value or
   `zcash_note_encryption`, with the right key, returns nothing for a hybrid output and
   recovers the same note from a conventional one;
 * `v1_recovery_completes_only_with_m` — given `m` from outside the output, recovery
-  succeeds; with any other value it fails.
+  succeeds; with any other value it fails;
+* `v1_rseed_and_recipient_open_a_conventional_note_and_not_a_hybrid_one` — the same gap
+  without an outgoing viewing key: whoever holds the note's `rseed` and its recipient derives
+  `esk` (ZIP 212) and opens a conventional output, does not open a hybrid one as drafted, and
+  opens it once `m` is added.
+**Prior mention:** the question was first raised, from the text of the draft and without
+code, in a comment on the pull request by `danielgorgonha`
+(<https://github.com/zcash/zips/pull/1499#issuecomment-7389531034>). What is added here is
+the confirmation by tests and the experimental variant below. That comment also raises the
+cases of a ZIP 374 signer and of coinbase outputs (protocol specification, section 7.1.2);
+neither is examined here.
 **Why it matters:** outgoing-viewing-key recovery is how a wallet restored from seed shows what
 it sent and to whom, and what an auditor holding a full viewing key sees of outgoing payments.
 For hybrid outputs that capability is gone, and the draft does not say so.
@@ -173,53 +183,82 @@ check that does not exist. A test vector of this kind (`note-after-decrypt-0`) e
 rejection path of the note-level closure.
 **Related:** U-09.
 
-### F-05. What the draft requires of a failed trial costs seven to eleven times today's failed trial; Xiphos is 3% of it — `measured`
+### F-05. What the draft requires of a failed trial adds about 0.85 ms of classical note checks to a trial that takes under 0.1 ms today; Xiphos adds 0.03 ms — `measured`
 
 **Draft:** F:343-350 (inside the closure, failures must be accumulated "rather than
 secret-dependent early exits, including after failed authenticated decryption"), X:270-277,
 F:413-414 and F:429-433 (in a bundle of the new variant every output is scanned both
 conventionally and as a hybrid output; neither result permits skipping the other).
 **Observation:** `make bench` times one trial decryption by a key that does not own the
-output, which is what a scanning wallet does almost all of the time. Two recorded runs: a
-laptop (Intel Core i5-8300H, Docker under WSL2) and a GitHub Actions hosted runner (Intel
-Xeon Platinum 8370C).
+output, which is what a scanning wallet does almost all of the time.
 
-| Failed trial, relative to today's | i5-8300H | CI |
-|---|---|---|
-| conventional Ironwood (today): key agreement, KDF, authenticated decryption fails, return | 1 (86.5 µs) | 1 (94.3 µs) |
-| hybrid, closure also returns at the first failed check — which the draft does not allow | 1.17 | 1.07 |
-| hybrid, closure then performs the remaining note-decryption steps on a dummy plaintext, with `orchard` as it is | 10.67 | 10.36 |
-| the same, counting one note commitment instead of two | 7.20 | 7.02 |
+*What is added, in time.* These differences do not depend on which baseline one prefers.
 
-Two figures are given for the dummy work because they model different things:
+| Added to a failed trial | i5-8300H | CI | development machine |
+|---|---|---|---|
+| by Xiphos: decrypt, hashes, fallback key derivation, re-encryption (`xiphos768/decap_closure_fails`) | 31.2 µs | 25.9 µs | 27.9 µs |
+| by performing the remaining note-decryption steps on a dummy plaintext after the failed check, with `orchard` as it is (`hybrid_fail_dummy_work − hybrid_fail_early_exit`) | 822 µs | 876 µs | 853 µs |
+| the same with one note commitment instead of `orchard`'s two | 522 µs | 561 µs | 545 µs |
 
-* **10.67 and 10.36** are what one gets by reusing the existing code inside the closure.
-  `orchard` computes the note commitment twice on the way to an accepted note:
-  `Note::from_parts` validates the note through it, and the comparison with `cmx` computes it
-  again. This is the cost of the obvious implementation.
-* **7.20 and 7.02** subtract one note commitment (300 µs and 315 µs). The draft's steps need
-  it once (F:369-370), so this is the model for a closure written for those steps.
+The second and third rows model different things. `orchard` computes the note commitment
+twice on the way to an accepted note (`Note::from_parts` validates the note through it, and
+the comparison with `cmx` computes it again), so the second row is the cost of reusing the
+existing code inside the closure. The draft's steps need the commitment once (F:369-370), so
+the third row is the model for a closure written for those steps.
 
-In both, the Xiphos part of a failed trial (decrypt, hashes, fallback key derivation,
-re-encryption: 31.2 µs and 25.9 µs) is about 3% of the total.
-**Evidence:** [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md), generated from the recorded runs
-[`docs/measurements/runner-i5-8300h/`](docs/measurements/runner-i5-8300h/trial-decryption.txt) and
-[`docs/measurements/ci-ubuntu-24.04/`](docs/measurements/ci-ubuntu-24.04/trial-decryption.txt) (each with its `env.txt`); a third column is the
-machine the code was developed on. `dummy_work_changes_nothing_but_the_work` in
-`crates/xiphos-zcash/tests/hybrid_notes.rs` checks that the dummy steps do run and never change
-the answer.
+*What it is added to.* A failed conventional trial was measured three ways, because the code
+that computes it differs, and the difference turned out to be larger than what Xiphos adds:
+
+| A failed conventional trial | development machine |
+|---|---|
+| `orchard` and `zcash_note_encryption`, one trial at a time (`ironwood/trial_fail`) | 94.4 µs |
+| this repository's classical code, one trial at a time (`baseline/trial_fail`) | 67.4 µs |
+| `orchard` and `zcash_note_encryption` through their batch interface, per output (`ironwood/batch_trial_fail`) | 57.6 µs |
+
+The first row was also measured on the i5-8300H (86.5 µs) and in CI (94.3 µs). The other two
+are new in this revision and are recorded for the development machine only at the time of
+writing; [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md) has a column for every machine that has been
+recorded since.
+
+The single-trial routine of `zcash_note_encryption` with `orchard` is the dearest of the
+three. The `step/` rows show where: it decodes the ephemeral key and builds a window table
+for it (10.9 µs), then multiplies with prepared keys (76.8 µs), where this repository's code
+decodes, does one plain multiplication and encodes (62.9 µs in all). We did not look into why
+inside `orchard`. The consequence is for the comparison: **a baseline taken from the
+single-trial routine overstates what a failed trial costs today, and ratios to it understate
+what the draft adds.** The hybrid rows here are built on this repository's classical code, so
+only the middle row is a same-code baseline.
+
+*The ratios, for each baseline* (development machine):
+
+| Failed hybrid trial | ÷ same-code baseline | ÷ `orchard` single trial | ÷ `orchard` batch |
+|---|---|---|---|
+| closure returns at the first failed check (not allowed by the draft) | 1.48 | 1.06 | 1.73 |
+| dummy work, `orchard` as it is | 14.14 | 10.09 | 16.53 |
+| dummy work, one note commitment | 9.57 | 6.83 | 11.18 |
+
+Against the same-code baseline Xiphos adds 41% to a failed trial, and the dummy work makes it
+ten to fourteen times as long. The column for the `orchard` single trial is the one that
+earlier revisions of this file quoted (10.67 and 7.20 on the i5-8300H, 10.36 and 7.02 in CI);
+those figures were correct as measured and are the least informative of the three, for the
+reason above. The batch column compares an unbatched hybrid trial with a batched conventional
+one; a hybrid implementation can batch its key agreement the same way (F:390-391), which this
+prototype does not do.
+**Evidence:** [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md), generated from the recorded runs under
+`docs/measurements/`; [`docs/measurements/dev-vm/trial-decryption.txt`](docs/measurements/dev-vm/trial-decryption.txt) for the
+development machine. `crates/xiphos-zcash/tests/baseline.rs` checks that the same-code
+baseline accepts and rejects exactly what `zcash_note_encryption` does, and
+`dummy_work_changes_nothing_but_the_work` in `tests/hybrid_notes.rs` that the dummy steps run
+and never change the answer.
 **What this is and is not:** the dummy-work rows are a *cost model*: the work of the successful
 path performed on a fixed dummy plaintext. It is not a constant-time implementation; one could
-be cheaper or dearer. Everything is single-threaded and unbatched; a wallet that batches key
-agreement will see a different baseline. Between runs and between machines the ratios move
-by several percent; the three columns of the table show the spread. The ratios, not the
-microseconds, are the result.
+be cheaper or dearer. Everything except the batch row is single-threaded and one trial at a
+time. Between runs and between machines the figures move by several percent.
 **Why it matters:** the cost of post-quantum privacy in scanning is usually discussed as the
-cost of the KEM. Here the KEM adds 7% to 17% to a failed trial. The multiple comes from the
-requirement that a failed trial do the work of a successful one, and that work is classical:
-two scalar multiplications, a hash to the curve and a Sinsemilla commitment. An output of the
-new bundle variant is scanned both ways, so its cost per output and key is one more than the
-figures above.
+cost of the KEM. Here the KEM adds about 30 µs. The requirement that a failed trial do the
+work of a successful one adds about thirty times that, and that work is classical: two scalar
+multiplications, a hash to the curve and a Sinsemilla commitment. An output of the new bundle
+variant is scanned both ways, so it pays this in addition to its conventional trial.
 **Question for the authors:** see U-12, which asks whether the note checks may be moved
 behind Xiphos's validation and measures what that would cost.
 
@@ -286,8 +325,8 @@ ciphertext share the hash; "the expected benefit is for multiple-key scanning, a
 remains to be measured").
 **Observation:** hashing the 1,088-byte ciphertext is 7% of the Xiphos part of one failed
 trial, on the i5-8300H and in CI alike (2.1 µs of 31.2 µs, and 1.8 µs of 25.9 µs). Each
-viewing key after the first saves that much of its Xiphos work by reusing the hash; relative
-to a whole failed trial with dummy work (F-05) it is 0.2%.
+viewing key after the first saves that much of its Xiphos work by reusing the hash: about
+2 µs, against the 0.9 ms of a failed trial with dummy work (F-05).
 **Evidence:** the last line of [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md); rows `xiphos768/hash_ciphertext`,
 `xiphos768/hash_64_bytes` and `xiphos768/decap_closure_fails` of
 [`docs/measurements/runner-i5-8300h/trial-decryption.txt`](docs/measurements/runner-i5-8300h/trial-decryption.txt) and
@@ -314,12 +353,16 @@ re-encodes through that crate alone, byte for byte.
 `length_next_to_a_conventional_orchard_address` (the four lengths are asserted),
 `zcash_address_carries_the_receiver_as_an_unknown_item`, `round_trip`, `rejections`. No part
 of the container encoding (F4Jumble, Bech32m, item order) is implemented in this repository.
-**Why it matters:** an address is something people copy, display and scan. At 1,700
-characters it no longer fits in a QR code at the two higher error-correction levels when
-encoded as lower-case text (byte mode holds 2,953, 2,331, 1,663 and 1,273 characters at levels
-L, M, Q and H for the largest symbol, by the capacity table of ISO/IEC 18004; this is
-arithmetic from that table, not something tested here). Every diversified address is this
-long, because every one carries its own Xiphos public key.
+**Why it matters:** an address is something people copy, display and scan. Every diversified
+address is this long, because every one carries its own Xiphos public key.
+**For scale:** a single item of 1,227 bytes — 43 plus 1,184, the size of an ML-KEM-768
+encapsulation key (FIPS 203) — gives 2,007 characters on Mainnet and 2,011 on Testnet, 18%
+more than the Xiphos-768 address (`length_with_an_item_the_size_of_an_ml_kem_768_key`). No
+such receiver is defined; the item is carried under the same experimental typecode and only
+its length matters. In review of the pull request the draft's author notes that with
+ML-KEM-768 the key would be 1,184 bytes and addresses about 20% longer
+(<https://github.com/zcash/zips/pull/1499#discussion_r4830493181>); measured on the encoded
+string, the difference is 18.1%.
 **Not measured:** a Unified Address that carries a hybrid receiver together with other
 receivers; the hybrid Sapling receiver; the hybrid IVK inside a Unified Viewing Key.
 
@@ -406,18 +449,26 @@ decryption succeeds, Xiphos accepts, and every note check passes.
   (`deferred/trial_accept`). These three checks are required to be clean by `make ct`. The
   note checks after acceptance (`deferred/note_checks_after_accept`) report what
   `note/trial_success` reports: they are `orchard`'s.
-* *Cost.* Relative to today's failed conventional trial:
+* *Cost.* In the deferred order a failed trial is the conventional trial plus Xiphos, and
+  nothing else: no dummy note work.
 
-  | | i5-8300H | CI |
-  |---|---|---|
-  | failed trial, deferred order | 1.17 | 1.06 |
-  | closure succeeds and Xiphos rejects, deferred order | 1.16 | 1.06 |
-  | for comparison: failed trial with dummy work in the drafted order (F-05) | 10.67 / 7.20 | 10.36 / 7.02 |
-  | extra time of "closure succeeds, Xiphos rejects" over a failed trial, deferred order | −0.3 µs | 0.0 µs |
-  | the same in the drafted order with an early-exit closure | 830 µs | 878 µs |
+  | | i5-8300H | CI | development machine |
+  |---|---|---|---|
+  | failed trial, deferred order (`deferred/trial_fail`) | 100.9 µs | 99.8 µs | 92.7 µs |
+  | closure succeeds and Xiphos rejects, deferred order | 100.6 µs | 99.8 µs | 92.9 µs |
+  | difference between the two | −0.3 µs | 0.0 µs | 0.2 µs |
+  | the same difference in the drafted order with an early-exit closure | 830 µs | 878 µs | 863 µs |
+  | for comparison: failed trial with dummy work in the drafted order (F-05) | 923 µs | 976 µs | 953 µs |
 
-  In the deferred order the two cases that must not be told apart cost the same to within
-  the noise of the measurement, and about what the forbidden early-exit closure costs.
+  Relative to a failed conventional trial computed by the same classical code, the deferred
+  order costs 1.38 times as much on the development machine, against 14.14 (or 9.57 with one
+  note commitment) for the dummy work; the ratios to the other two baselines of F-05 are 0.98
+  and 1.61, and they are in [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md) for every recorded machine. The
+  selecting authenticated decryption costs 0.6 µs more than the branching one when it rejects
+  (`step/aead_select_reject`, `step/aead_reject`).
+
+  The two cases that must not be told apart cost the same to within the noise of the
+  measurement.
 **Evidence:** `crates/xiphos-zcash/src/deferred.rs` and its tests;
 [`docs/measurements/runner-i5-8300h/ct-xiphos-native-summary.txt`](docs/measurements/runner-i5-8300h/ct-xiphos-native-summary.txt) and the
 serial one, and the same under [`docs/measurements/ci-ubuntu-24.04/`](docs/measurements/ci-ubuntu-24.04/ct-xiphos-native-summary.txt); the lines

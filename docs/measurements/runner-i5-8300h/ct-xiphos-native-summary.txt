@@ -3,7 +3,7 @@ backend:  native
 rustflags: -C target-cpu=x86-64-v3
 valgrind: valgrind-3.22.0
 rustc:    rustc 1.97.0 (2d8144b78 2026-07-07)
-commit:   e3b21c363a85bdf926fc0bf1ba03c3225cf77516 (with uncommitted changes)
+commit:   3a5f9e0dc14827a7b67850f4ef9b0fb490b0d95b (with uncommitted changes)
 
 check                                  expectation  result
 xiphos/public_key                      clean           0 contexts      0 errors   0 sites  PASS (no report)

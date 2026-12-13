@@ -37,6 +37,10 @@
 //! same checks, with an authenticated decryption that selects instead of branching. It too is
 //! **this repository's experiment, not part of the draft**, and has had no security analysis.
 //!
+//! The module [`baseline`] is conventional Ironwood decryption written with this crate's own
+//! classical code. It is neither an experiment nor part of the draft: it gives the benchmark
+//! a baseline computed by the same code as the hybrid rows.
+//!
 //! # What comes from `orchard` and what does not
 //!
 //! Keys, addresses, notes, note commitments, note-plaintext parsing, ephemeral-key derivation
@@ -61,6 +65,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod baseline;
 pub mod deferred;
 mod kdf;
 mod keys;

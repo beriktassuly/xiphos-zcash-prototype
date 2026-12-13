@@ -126,6 +126,21 @@ fn recover(output: &HybridOutput, op: &[u8; 64], m: &[u8; 32]) -> Option<Decrypt
     Some(decrypted)
 }
 
+/// Recovery by whoever holds the sender's secrets of the note directly rather than through
+/// `C^out`: `op = pk_d || esk`, where `esk` follows from the note's `rseed` (ZIP 212), and
+/// `m`. No outgoing viewing key is involved and `output.out_ciphertext` is not read.
+///
+/// For a conventional note `pk_d` and `esk` are enough
+/// (`zcash_note_encryption::try_output_recovery_with_pkd_esk`); for a hybrid note as drafted
+/// they are not, and this function shows what else is needed.
+pub fn recover_with_pkd_esk_and_m(
+    output: &HybridOutput,
+    op: &[u8; 64],
+    m: &[u8; 32],
+) -> Option<DecryptedNote> {
+    recover(output, op, m)
+}
+
 /// Variant 1, second half: completes the recovery when `m` is known from somewhere other
 /// than the output (for example, a sender that stored it).
 pub fn recover_with_m(

@@ -58,6 +58,32 @@ fn length_next_to_a_conventional_orchard_address() {
     }
 }
 
+/// For scale: an address whose single item is 1,227 bytes, the size a hybrid receiver would
+/// have with a 1,184-byte ML-KEM-768 encapsulation key (FIPS 203) in place of the 992-byte
+/// Xiphos public key. No such receiver is defined anywhere; only the length of the item
+/// matters here, and it is carried under the same experimental typecode.
+#[test]
+fn length_with_an_item_the_size_of_an_ml_kem_768_key() {
+    const ML_KEM_768_ENCAPSULATION_KEY: usize = 1184;
+    let item = Receiver::Unknown {
+        typecode: HYBRID_ORCHARD_RECEIVER_TYPECODE,
+        data: vec![0x5a; 43 + ML_KEM_768_ENCAPSULATION_KEY],
+    };
+    let mainnet = ua(vec![item.clone()], NetworkType::Main);
+    let testnet = ua(vec![item], NetworkType::Test);
+    assert_eq!(mainnet.len(), ML_KEM_ITEM_MAINNET);
+    assert_eq!(testnet.len(), ML_KEM_ITEM_TESTNET);
+    // Relative to the Xiphos-768 hybrid-only address, in tenths of a percent.
+    assert_eq!(
+        (mainnet.len() - HYBRID_MAINNET) * 1000 / HYBRID_MAINNET,
+        ML_KEM_EXTRA_PER_MILLE
+    );
+}
+
+const ML_KEM_ITEM_MAINNET: usize = 2007;
+const ML_KEM_ITEM_TESTNET: usize = 2011;
+const ML_KEM_EXTRA_PER_MILLE: usize = 180;
+
 // Characters in the address string, by direct measurement; see the test above.
 const HYBRID_MAINNET: usize = 1700;
 const ORCHARD_MAINNET: usize = 106;

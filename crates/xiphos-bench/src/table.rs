@@ -71,20 +71,125 @@ fn ratio(v: f64) -> String {
 }
 
 const LINES: &[(&str, Cell)] = &[
+    ("**A failed conventional trial, three ways**", |_| {
+        Some(String::new())
+    }),
     (
-        "`ironwood/trial_fail`: a failed conventional trial (today)",
+        "`ironwood/trial_fail`: `orchard` and `zcash_note_encryption`, one trial at a time",
         |m| get(m, "ironwood/trial_fail").map(micros),
     ),
     (
-        "`xiphos768/decap_closure_fails`: the Xiphos part of a failed trial",
+        "`ironwood/batch_trial_fail`: the same crates through their batch interface, per output",
+        |m| get(m, "ironwood/batch_trial_fail").map(micros),
+    ),
+    (
+        "`baseline/trial_fail`: this repository's classical code, one trial at a time; the code the hybrid rows share",
+        |m| get(m, "baseline/trial_fail").map(micros),
+    ),
+    ("**Where the difference between them is**", |_| {
+        Some(String::new())
+    }),
+    (
+        "`step/orchard_epk_decode_and_prepare`: `orchard` decodes the ephemeral key and builds a window table",
+        |m| get(m, "step/orchard_epk_decode_and_prepare").map(micros),
+    ),
+    (
+        "`step/orchard_ka_agree_prepared`: `orchard` key agreement with prepared keys",
+        |m| get(m, "step/orchard_ka_agree_prepared").map(micros),
+    ),
+    (
+        "`step/own_ka_agree`: this repository decodes, multiplies and encodes",
+        |m| get(m, "step/own_ka_agree").map(micros),
+    ),
+    (
+        "`step/aead_reject`: authenticated decryption that fails",
+        |m| get(m, "step/aead_reject").map(micros),
+    ),
+    (
+        "`step/aead_select_reject`: EXPERIMENT, the selecting authenticated decryption that fails",
+        |m| get(m, "step/aead_select_reject").map(micros),
+    ),
+    ("**What Xiphos adds to a failed trial**", |_| {
+        Some(String::new())
+    }),
+    (
+        "`xiphos768/decap_closure_fails`: decrypt, hashes, fallback key derivation, re-encryption",
         |m| get(m, "xiphos768/decap_closure_fails").map(micros),
     ),
     (
-        "`ironwood/note_commitment`: one Orchard note commitment",
+        "measured directly: `hybrid/trial_fail_early_exit` − `baseline/trial_fail`",
+        |m| {
+            Some(micros(
+                get(m, "hybrid/trial_fail_early_exit")? - get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    ("as a fraction of `baseline/trial_fail`", |m| {
+        Some(ratio(
+            get(m, "xiphos768/decap_closure_fails")? / get(m, "baseline/trial_fail")?,
+        ))
+    }),
+    ("as a fraction of `ironwood/trial_fail`", |m| {
+        Some(ratio(
+            get(m, "xiphos768/decap_closure_fails")? / get(m, "ironwood/trial_fail")?,
+        ))
+    }),
+    ("as a fraction of `ironwood/batch_trial_fail`", |m| {
+        Some(ratio(
+            get(m, "xiphos768/decap_closure_fails")? / get(m, "ironwood/batch_trial_fail")?,
+        ))
+    }),
+    (
+        "`ironwood/note_commitment`: one Orchard note commitment, for scale",
         |m| get(m, "ironwood/note_commitment").map(micros),
     ),
     (
-        "**Failed hybrid trial, relative to a failed conventional trial**",
+        "**Failed hybrid trial relative to `baseline/trial_fail` (same classical code: what the draft adds)**",
+        |_| Some(String::new()),
+    ),
+    (
+        "closure returns at the first failed check (not allowed by the draft)",
+        |m| {
+            Some(ratio(
+                get(m, "hybrid/trial_fail_early_exit")? / get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments)",
+        |m| {
+            Some(ratio(
+                get(m, "hybrid/trial_fail_dummy_work")? / get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "the same with one note commitment, as the draft's steps need",
+        |m| {
+            Some(ratio(
+                (get(m, "hybrid/trial_fail_dummy_work")? - get(m, "ironwood/note_commitment")?)
+                    / get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted",
+        |m| {
+            Some(ratio(
+                get(m, "deferred/trial_fail")? / get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects",
+        |m| {
+            Some(ratio(
+                get(m, "deferred/trial_reject_after_closure")? / get(m, "baseline/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "**Failed hybrid trial relative to `ironwood/trial_fail` (different classical code)**",
         |_| Some(String::new()),
     ),
     (
@@ -125,6 +230,52 @@ const LINES: &[(&str, Cell)] = &[
         |m| {
             Some(ratio(
                 get(m, "deferred/trial_reject_after_closure")? / get(m, "ironwood/trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "**Failed hybrid trial relative to `ironwood/batch_trial_fail` (different classical code; the hybrid rows are not batched)**",
+        |_| Some(String::new()),
+    ),
+    (
+        "closure returns at the first failed check (not allowed by the draft)",
+        |m| {
+            Some(ratio(
+                get(m, "hybrid/trial_fail_early_exit")? / get(m, "ironwood/batch_trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments)",
+        |m| {
+            Some(ratio(
+                get(m, "hybrid/trial_fail_dummy_work")? / get(m, "ironwood/batch_trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "the same with one note commitment, as the draft's steps need",
+        |m| {
+            Some(ratio(
+                (get(m, "hybrid/trial_fail_dummy_work")? - get(m, "ironwood/note_commitment")?)
+                    / get(m, "ironwood/batch_trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted",
+        |m| {
+            Some(ratio(
+                get(m, "deferred/trial_fail")? / get(m, "ironwood/batch_trial_fail")?,
+            ))
+        },
+    ),
+    (
+        "EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects",
+        |m| {
+            Some(ratio(
+                get(m, "deferred/trial_reject_after_closure")?
+                    / get(m, "ironwood/batch_trial_fail")?,
             ))
         },
     ),
@@ -180,9 +331,18 @@ pub fn print(dirs: &[String]) -> ExitCode {
     );
     println!();
     println!(
-        "Medians of 31 batches, one thread, no batching across outputs. A timing from one \
-         machine says little about another; the ratios are what carry over. \
-         \"not in this run\" marks a row the run predates."
+        "Medians of 31 batches, one thread. A timing from one machine says little about \
+         another; the ratios are what carry over. \"not in this run\" marks a row the run \
+         predates."
+    );
+    println!();
+    println!(
+        "**Which baseline.** A failed conventional trial is measured three ways, because the \
+         code differs. The hybrid rows are built on this repository's own classical code, so \
+         only ratios to `baseline/trial_fail` isolate what the draft adds. Ratios to the two \
+         `ironwood/` rows also contain the difference between that code and `orchard`'s, and \
+         the batch row additionally shares work across outputs, which the hybrid rows here \
+         do not do."
     );
     println!();
 
@@ -237,17 +397,42 @@ mod tests {
         m.insert("ironwood/trial_fail".to_string(), 100_000.0);
         m.insert("ironwood/note_commitment".to_string(), 300_000.0);
         m.insert("hybrid/trial_fail_dummy_work".to_string(), 1_000_000.0);
-        let cell = |label: &str| {
+        m.insert("xiphos768/decap_closure_fails".to_string(), 30_000.0);
+        // The n-th line whose label contains `label`.
+        let cell = |label: &str, n: usize| {
             let (_, f) = LINES
                 .iter()
-                .find(|(l, _)| l.contains(label))
+                .filter(|(l, _)| l.contains(label))
+                .nth(n)
                 .expect("line exists");
             f(&m)
         };
-        assert_eq!(cell("`ironwood/trial_fail`").as_deref(), Some("100.0 µs"));
-        assert_eq!(cell("two note commitments").as_deref(), Some("10.00"));
-        assert_eq!(cell("one note commitment, as").as_deref(), Some("7.00"));
-        // A run recorded before the deferred rows existed.
-        assert_eq!(cell("note checks deferred"), None);
+        assert_eq!(
+            cell("`ironwood/trial_fail`: ", 0).as_deref(),
+            Some("100.0 µs")
+        );
+        assert_eq!(
+            cell("as a fraction of `ironwood/trial_fail`", 0).as_deref(),
+            Some("0.30")
+        );
+        // The three groups of ratios come in the order: own baseline, orchard, orchard batch.
+        assert_eq!(cell("two note commitments", 0), None);
+        assert_eq!(cell("two note commitments", 1).as_deref(), Some("10.00"));
+        assert_eq!(cell("one note commitment, as", 1).as_deref(), Some("7.00"));
+        assert_eq!(cell("two note commitments", 2), None);
+        // A run recorded before a row existed.
+        assert_eq!(cell("`baseline/trial_fail`: ", 0), None);
+        assert_eq!(cell("note checks deferred", 1), None);
+    }
+
+    #[test]
+    fn every_group_of_ratios_has_the_same_five_cases() {
+        let count = |needle: &str| LINES.iter().filter(|(l, _)| l.contains(needle)).count();
+        assert_eq!(count("Failed hybrid trial relative to"), 3);
+        assert_eq!(count("closure returns at the first failed check"), 3);
+        assert_eq!(count("two note commitments"), 3);
+        assert_eq!(count("one note commitment, as"), 3);
+        assert_eq!(count("note checks deferred until Xiphos accepted"), 3);
+        assert_eq!(count("the same when the closure succeeds"), 3);
     }
 }

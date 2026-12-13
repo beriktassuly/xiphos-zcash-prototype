@@ -1,38 +1,63 @@
 operation                                    median          min          max
-kopis768/keygen                            20.88 µs     20.46 µs     27.27 µs
-kopis768/encap                              7.71 µs      7.55 µs      9.96 µs
-kopis768/decap                             15.07 µs     14.46 µs     15.84 µs
-xiphos768/expand_secret_key                 5.57 µs      5.49 µs      9.83 µs
-xiphos768/public_key                       12.40 µs     10.56 µs     38.09 µs
-xiphos768/encap                            23.15 µs     21.63 µs     33.41 µs
-xiphos768/decap_accept                     32.46 µs     30.85 µs     61.41 µs
-xiphos768/decap_closure_fails              31.18 µs     29.93 µs     36.51 µs
-xiphos768/hash_ciphertext                   2.09 µs      2.03 µs      2.45 µs
-xiphos768/hash_64_bytes                     0.26 µs      0.25 µs      0.28 µs
-ironwood/note_commitment                  300.13 µs    293.47 µs    442.10 µs
-ironwood/trial_success                    912.58 µs    898.28 µs   1328.78 µs
-ironwood/trial_fail                        86.49 µs     84.95 µs     90.69 µs
-hybrid/encrypt_note                       205.54 µs    201.16 µs    280.63 µs
-hybrid/trial_success                      930.50 µs    915.20 µs    970.33 µs
-hybrid/trial_reject_after_note            931.05 µs    916.96 µs   1093.63 µs
-hybrid/trial_fail_early_exit              100.94 µs     99.86 µs    121.63 µs
-hybrid/trial_fail_dummy_work              922.89 µs    911.86 µs    953.38 µs
-deferred/trial_success                    929.57 µs    913.72 µs    961.98 µs
-deferred/trial_reject_after_closure       100.61 µs     98.86 µs    101.98 µs
-deferred/trial_fail                       100.87 µs     99.64 µs    102.28 µs
+kopis768/keygen                            17.87 µs     17.47 µs     25.19 µs
+kopis768/encap                              9.10 µs      8.68 µs     16.82 µs
+kopis768/decap                             15.86 µs     15.65 µs     18.36 µs
+xiphos768/expand_secret_key                 3.42 µs      3.28 µs      3.80 µs
+xiphos768/public_key                       12.49 µs     11.43 µs     32.56 µs
+xiphos768/encap                            22.78 µs     19.79 µs     51.11 µs
+xiphos768/decap_accept                     30.53 µs     27.55 µs     43.60 µs
+xiphos768/decap_closure_fails              28.85 µs     27.16 µs     36.85 µs
+xiphos768/hash_ciphertext                   2.14 µs      2.03 µs      3.15 µs
+xiphos768/hash_64_bytes                     0.25 µs      0.25 µs      0.33 µs
+step/orchard_epk_decode                     6.49 µs      6.21 µs      8.22 µs
+step/orchard_epk_decode_and_prepare        11.86 µs      9.65 µs     32.34 µs
+step/orchard_ka_agree_prepared             90.79 µs     73.68 µs    197.01 µs
+step/orchard_ka_agree_and_kdf              93.99 µs     81.30 µs    121.57 µs
+step/own_ka_agree                         109.60 µs     69.93 µs    223.22 µs
+step/kdf_orchard                            0.16 µs      0.14 µs      0.25 µs
+step/kdf_x_orchard                          0.20 µs      0.15 µs      0.26 µs
+step/aead_reject                            1.39 µs      1.35 µs      2.09 µs
+step/aead_select_reject                     1.98 µs      1.93 µs      2.44 µs
+ironwood/note_commitment                  304.63 µs    293.76 µs    324.74 µs
+ironwood/trial_success                    921.48 µs    897.93 µs   1266.23 µs
+ironwood/trial_fail                        88.34 µs     86.43 µs     92.50 µs
+ironwood/batch_trial_fail                  55.24 µs     53.19 µs     71.30 µs
+baseline/trial_success                    916.80 µs    881.95 µs   1013.73 µs
+baseline/trial_fail                        69.88 µs     67.70 µs     71.80 µs
+hybrid/encrypt_note                       205.95 µs    197.12 µs    255.94 µs
+hybrid/trial_success                      921.41 µs    910.81 µs   1280.33 µs
+hybrid/trial_reject_after_note            930.32 µs    908.45 µs    984.56 µs
+hybrid/trial_fail_early_exit               98.37 µs     95.74 µs    117.92 µs
+hybrid/trial_fail_dummy_work              918.95 µs    908.41 µs   1102.49 µs
+deferred/trial_success                    949.46 µs    936.55 µs    990.24 µs
+deferred/trial_reject_after_closure        98.51 µs     97.02 µs    115.60 µs
+deferred/trial_fail                       101.13 µs     97.33 µs    167.99 µs
 
-hybrid_fail_early_exit / ironwood_fail                                              1.17
-hybrid_fail_dummy_work / ironwood_fail                                             10.67
-hybrid_fail_dummy_work - note_commitment                                          622.75 µs
-(hybrid_fail_dummy_work - note_commitment) / ironwood_fail                          7.20
-(ironwood_fail + hybrid_fail_dummy_work) / ironwood_fail                           11.67
-xiphos_decap_closure_fails / hybrid_fail_dummy_work                                 0.03
-deferred_fail / ironwood_fail                                                       1.17
-deferred_reject_after_closure / ironwood_fail                                       1.16
-deferred_reject_after_closure - deferred_fail                                      -0.26 µs
-hybrid_reject_after_note - hybrid_fail_early_exit                                 830.11 µs
-hash_ciphertext / xiphos_decap_closure_fails                                        0.07
-hybrid_fail_dummy_work - hybrid_fail_early_exit                                   821.94 µs
-2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)             0.73
+xiphos_decap_closure_fails / baseline_fail                                              0.41
+xiphos_decap_closure_fails / ironwood_fail                                              0.33
+xiphos_decap_closure_fails / ironwood_batch_fail                                        0.52
+hybrid_fail_early_exit / baseline_fail                                                  1.41
+hybrid_fail_early_exit / ironwood_fail                                                  1.11
+hybrid_fail_early_exit / ironwood_batch_fail                                            1.78
+hybrid_fail_dummy_work / baseline_fail                                                 13.15
+hybrid_fail_dummy_work / ironwood_fail                                                 10.40
+hybrid_fail_dummy_work / ironwood_batch_fail                                           16.63
+(hybrid_fail_dummy_work - note_commitment) / baseline_fail                              8.79
+(hybrid_fail_dummy_work - note_commitment) / ironwood_fail                              6.95
+(hybrid_fail_dummy_work - note_commitment) / ironwood_batch_fail                       11.12
+deferred_fail / baseline_fail                                                           1.45
+deferred_fail / ironwood_fail                                                           1.14
+deferred_fail / ironwood_batch_fail                                                     1.83
+deferred_reject_after_closure / baseline_fail                                           1.41
+deferred_reject_after_closure / ironwood_fail                                           1.12
+deferred_reject_after_closure / ironwood_batch_fail                                     1.78
+ironwood_fail - baseline_fail                                                          18.45 µs
+hybrid_fail_early_exit - baseline_fail                                                 28.48 µs
+xiphos_decap_closure_fails / hybrid_fail_dummy_work                                     0.03
+hybrid_fail_dummy_work - hybrid_fail_early_exit                                       820.58 µs
+2 * note_commitment / (hybrid_fail_dummy_work - hybrid_fail_early_exit)                 0.74
+hybrid_reject_after_note - hybrid_fail_early_exit                                     831.95 µs
+deferred_reject_after_closure - deferred_fail                                          -2.61 µs
+hash_ciphertext / xiphos_decap_closure_fails                                            0.07
 
 31 batches of about 20 ms per operation; one thread; see crates/xiphos-bench.

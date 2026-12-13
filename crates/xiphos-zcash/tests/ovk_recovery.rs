@@ -192,6 +192,44 @@ fn v1_recovery_completes_only_with_m() {
     assert!(recover_with_m(&fvk(8).to_ovk(Scope::External), &s.output, &s.m).is_none());
 }
 
+/// The same gap without any outgoing viewing key: a party that holds the note's `rseed` and
+/// its recipient derives `esk` from `rseed` (ZIP 212) and knows `pk_d`. That opens a
+/// conventional output. It does not open a hybrid output as drafted; together with `m` it
+/// does.
+#[test]
+fn v1_rseed_and_recipient_open_a_conventional_note_and_not_a_hybrid_one() {
+    use zcash_note_encryption::{Domain, try_output_recovery_with_pkd_esk};
+
+    let s = scenario(4);
+    // What the holder of `rseed` and the recipient computes.
+    let esk = IronwoodDomain::derive_esk(&s.note).expect("esk follows from rseed");
+    let pk_d = IronwoodDomain::get_pk_d(&s.note);
+    let op = IronwoodDomain::outgoing_plaintext_bytes(&s.note, &esk).0;
+
+    // Conventional output for the same note: recovered.
+    let enc = NoteEncryption::<IronwoodDomain>::new(None, s.note, s.memo).encrypt_note_plaintext();
+    let mut as_conventional = s.output.clone();
+    as_conventional.enc_ciphertext = enc.0;
+    let conventional = AsConventional::new(&as_conventional);
+    let (got, _, memo) =
+        try_output_recovery_with_pkd_esk(&conventional.domain, pk_d, esk, &conventional)
+            .expect("pk_d and esk open a conventional output");
+    assert_eq!(got, s.note);
+    assert_eq!(memo, s.memo);
+
+    // Hybrid output as drafted: the same routine, with the same values, recovers nothing.
+    let esk = IronwoodDomain::derive_esk(&s.note).expect("esk follows from rseed");
+    let hybrid = AsConventional::new(&s.output);
+    assert!(try_output_recovery_with_pkd_esk(&hybrid.domain, pk_d, esk, &hybrid).is_none());
+
+    // With m as well, it is recovered; with a wrong m, not.
+    let got = xiphos_zcash::ovk::recover_with_pkd_esk_and_m(&s.output, &op, &s.m)
+        .expect("pk_d, esk and m open the hybrid output");
+    assert_eq!(got.note, s.note);
+    assert_eq!(got.memo, s.memo);
+    assert!(xiphos_zcash::ovk::recover_with_pkd_esk_and_m(&s.output, &op, &[0u8; 32]).is_none());
+}
+
 // ---------------------------------------------------------------------------------------
 // Variant 2: m in C^out (not in the draft)
 // ---------------------------------------------------------------------------------------

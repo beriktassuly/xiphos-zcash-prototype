@@ -103,20 +103,7 @@ mod tests {
     };
     use zcash_note_encryption::{Domain, NoteEncryption};
 
-    /// The pool's ordinary KDF (protocol specification, Orchard key agreement and KDF):
-    /// BLAKE2b-256 over the encoded shared secret and `ephemeralKey`.
-    fn kdf_orchard(enc32_shared_secret: &[u8; 32], ephemeral_key: &[u8; 32]) -> [u8; 32] {
-        Params::new()
-            .hash_length(32)
-            .personal(b"Zcash_OrchardKDF")
-            .to_state()
-            .update(enc32_shared_secret)
-            .update(ephemeral_key)
-            .finalize()
-            .as_bytes()
-            .try_into()
-            .unwrap()
-    }
+    use crate::baseline::kdf_orchard;
 
     #[test]
     fn key_agreement_matches_orchard_on_both_sides() {
