@@ -15,7 +15,7 @@ An independent implementation, test vectors and measurements for two draft ZIPs:
 |---|---|
 | Project | xiphos-zcash-prototype |
 | Team | Mukhammedali Beriktassuly (solo) |
-| Event | Zcash Build Day, Astana, 19 December 2026 |
+| Event | Zcash Build Weekend Kazakhstan, 19–20 December 2026, online |
 | Category | VI. Developer Tools & Infrastructure |
 | Licence | MIT OR Apache-2.0 for everything written here; third-party material is listed in [`THIRD-PARTY.md`](THIRD-PARTY.md) |
 
@@ -155,7 +155,7 @@ benchmark as downloadable artifacts
 
 ## 5. Existing work and AI
 
-**Work before Build Day.** All work in this repository started on 13 December 2026, which the
+**Work before the event.** All work in this repository started on 13 December 2026, which the
 event rules allow; the commit history shows what was done when. Nothing was reused from the
 author's earlier projects.
 
