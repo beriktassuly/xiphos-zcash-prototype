@@ -65,6 +65,9 @@ pub fn internal_fvk_bytes(fvk: &FullViewingKey) -> [u8; 96] {
 pub struct HybridIvk {
     pub(crate) ivk_c: IncomingViewingKey,
     pub(crate) prepared_ivk_c: PreparedIncomingViewingKey,
+    /// `ivk_c` as the scalar of the key agreement, parsed once so that trial decryption does
+    /// not re-validate a secret on every output.
+    pub(crate) ivk_c_scalar: pallas::Scalar,
     pub(crate) ivk_x: Zeroizing<[u8; 32]>,
     pub(crate) sk_x: xiphos::SecretKey,
 }
@@ -73,6 +76,8 @@ impl HybridIvk {
     fn new(ivk_c: IncomingViewingKey, ivk_x: [u8; 32]) -> Self {
         Self {
             prepared_ivk_c: ivk_c.prepare(),
+            ivk_c_scalar: crate::kdf::ivk_scalar(&ivk_c.to_bytes())
+                .expect("an Orchard incoming viewing key is a non-zero field element"),
             sk_x: xiphos::SecretKey::from_bytes(&ivk_x),
             ivk_c,
             ivk_x: Zeroizing::new(ivk_x),

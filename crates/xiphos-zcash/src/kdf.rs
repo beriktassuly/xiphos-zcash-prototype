@@ -34,7 +34,8 @@ pub fn kdf_x_orchard(
 /// point. `None` if either encoding is not canonical or the result is the identity.
 ///
 /// `orchard` performs the same computation but does not expose the result as bytes; the tests
-/// check this function against it.
+/// check this function against it. Used on the sender's side and for outgoing recovery, where
+/// both inputs come from an encoding that has to be validated.
 pub(crate) fn ka_agree(scalar: &[u8; 32], point: &[u8; 32]) -> Option<Zeroizing<[u8; 32]>> {
     let sk: pallas::Scalar = Option::from(pallas::Scalar::from_repr(*scalar))?;
     let p: pallas::Affine = Option::from(pallas::Affine::from_bytes(point))?;
@@ -43,6 +44,31 @@ pub(crate) fn ka_agree(scalar: &[u8; 32], point: &[u8; 32]) -> Option<Zeroizing<
         return None;
     }
     Some(Zeroizing::new(shared.to_bytes()))
+}
+
+/// The recipient's side of the key agreement: `repr_P([ivk] epk)` for a scalar that was
+/// validated when the key was imported and an ephemeral key that the caller has already
+/// checked to be a non-identity point. With those two facts the result cannot be the
+/// identity, so nothing here needs to branch on a value derived from the secret key. (The
+/// point encoding inside `pasta_curves` still tests for the identity.)
+///
+/// `None` only if `epk` is not the encoding of a point, which is public.
+pub(crate) fn ka_agree_ivk(ivk: &pallas::Scalar, epk: &[u8; 32]) -> Option<Zeroizing<[u8; 32]>> {
+    let p: pallas::Affine = Option::from(pallas::Affine::from_bytes(epk))?;
+    Some(Zeroizing::new(
+        (pallas::Point::from(p) * ivk).to_affine().to_bytes(),
+    ))
+}
+
+/// The scalar an Orchard incoming viewing key acts as in key agreement, from the second half
+/// of its raw encoding. `None` if it is not canonical or is zero.
+pub(crate) fn ivk_scalar(raw_ivk: &[u8; 64]) -> Option<pallas::Scalar> {
+    let repr: [u8; 32] = raw_ivk[32..].try_into().expect("32 bytes");
+    let scalar: pallas::Scalar = Option::from(pallas::Scalar::from_repr(repr))?;
+    if bool::from(ff::Field::is_zero(&scalar)) {
+        return None;
+    }
+    Some(scalar)
 }
 
 #[cfg(test)]
@@ -111,6 +137,9 @@ mod tests {
             let recipient_secret =
                 ka_agree(ivk.to_bytes()[32..].try_into().unwrap(), &ephemeral_key).unwrap();
             assert_eq!(*sender_secret, *recipient_secret, "account {n}");
+            let prepared_secret =
+                ka_agree_ivk(&ivk_scalar(&ivk.to_bytes()).unwrap(), &ephemeral_key).unwrap();
+            assert_eq!(*sender_secret, *prepared_secret, "account {n}");
 
             let key = kdf_orchard(&recipient_secret, &ephemeral_key);
             let mut plaintext = [0u8; 564];

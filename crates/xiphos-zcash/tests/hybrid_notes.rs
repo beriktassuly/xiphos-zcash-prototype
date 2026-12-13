@@ -10,8 +10,9 @@ use orchard::{
     value::NoteValue,
 };
 use xiphos_zcash::{
-    CT_X_SIZE, ENC_CIPHERTEXT_SIZE, EncryptError, HybridIvk, HybridOutput, HybridReceiver,
-    OUT_CIPHERTEXT_SIZE, encrypt_note, encrypt_outgoing, encrypt_outgoing_unrecoverable,
+    CT_X_SIZE, ENC_CIPHERTEXT_SIZE, EncryptError, FailureWork, HybridIvk, HybridOutput,
+    HybridReceiver, OUT_CIPHERTEXT_SIZE, encrypt_note, encrypt_outgoing,
+    encrypt_outgoing_unrecoverable,
 };
 use zcash_note_encryption::{Domain, ShieldedOutput, try_note_decryption};
 
@@ -358,4 +359,29 @@ fn encryption_is_deterministic_in_its_inputs() {
     let esk = IronwoodDomain::derive_esk(&s.note).unwrap();
     let epk = IronwoodDomain::ka_derive_public(&s.note, &esk);
     assert_eq!(IronwoodDomain::epk_bytes(&epk).0, s.output.ephemeral_key);
+}
+
+/// The cost model for a failed trial (`FailureWork::DummyWork`) changes the work and never the
+/// answer, and its dummy work does run.
+#[test]
+fn dummy_work_changes_nothing_but_the_work() {
+    for j in [0u32, 1, 2, 3] {
+        let s = scenario(j);
+        let stranger = HybridIvk::from_fvk(&fvk(8), Scope::External);
+        let mut tampered = s.output.clone();
+        tampered.enc_ciphertext[0] ^= 1;
+
+        for (ivk, output) in [
+            (&s.recipient, &s.output),
+            (&s.recipient, &tampered),
+            (&stranger, &s.output),
+        ] {
+            assert_eq!(
+                ivk.try_decrypt_with(output, FailureWork::DummyWork),
+                ivk.try_decrypt_with(output, FailureWork::EarlyExit),
+                "index {j}"
+            );
+            assert!(ivk.dummy_work_is_complete(output), "index {j}");
+        }
+    }
 }

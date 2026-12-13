@@ -78,8 +78,9 @@ heights that would make that possible
 | Recovery with an outgoing viewing key: as drafted, and an experimental variant with `m` in `C^out` that is **not part of the draft** ([`ovk.rs`](crates/xiphos-zcash/src/ovk.rs)) | **done** as a test of both variants |
 | Test vectors for hybrid notes ([`vectors/hybrid-orchard.json`](vectors/README.md)) | **done** |
 | Unified Address encoding of the receiver, transaction format, Sapling | not started |
-| Cost of a trial decryption, constant-time check of the composition | not started |
-| Findings | four confirmed by tests; see [`FINDINGS.md`](FINDINGS.md) |
+| Cost of one trial decryption, conventional and hybrid, successful and failed ([`crates/xiphos-bench`](crates/xiphos-bench/src/main.rs), `make bench`) | **done**; results in [`docs/measurements/`](docs/measurements/README.md) |
+| Valgrind taint check: Xiphos must be clean, note decryption is recorded ([`crates/xiphos-ct`](crates/xiphos-ct/src/main.rs), `make ct`) | **done**; Xiphos clean on both Kopis backends, results in [`docs/measurements/`](docs/measurements/README.md) |
+| Findings | seven: four confirmed by tests, three measured; see [`FINDINGS.md`](FINDINGS.md) |
 
 ## 3. Submitted version
 
@@ -97,7 +98,7 @@ No node, no wallet, no funds and no keys are needed. After the dependencies are 
 nothing uses the network.
 
 **Requirements:** Linux on x86-64 (the only platform this has been run on), `git`, `make`,
-`bash`, a C compiler, and [`rustup`](https://rustup.rs). Valgrind is needed only for `make kopis-ct`. A ready-made
+`bash`, a C compiler, and [`rustup`](https://rustup.rs). Valgrind is needed only for `make ct` and `make kopis-ct`. A ready-made
 environment is described in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)
 (GitHub Codespaces or any Dev Containers client).
 
@@ -114,7 +115,7 @@ What `make check` does:
 |---|---|
 | `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
 | `sha256sum --check` in `vectors/` | the two vector files are the recorded ones |
-| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says. The failed-trial cost model changes the work and never the answer; the Valgrind log parser reads a sample log correctly |
 | `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
 
 Optional:
@@ -123,6 +124,8 @@ Optional:
 make lint                    # rustfmt and clippy
 make vectors                 # regenerate vectors/ from crates/xiphos-vectors (no change expected)
 make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
+make bench                   # cost of one trial decryption, conventional and hybrid -> artifacts/bench/
+make ct                      # Valgrind: Xiphos (must be clean) and note decryption  -> artifacts/ct/
 make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
 make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
 ```
@@ -177,9 +180,13 @@ This repository makes no such claim either.
 * The classical key agreement is recomputed with `pasta_curves`, because `orchard` does not
   export the shared secret as bytes. It is tested against `orchard`, but it is one more piece
   of code that upstream's own tests do not cover.
-* The Xiphos code is written to avoid secret-dependent branches and uses constant-time
-  selection and comparison, but this has **not** been checked with any tool yet. Do not read
-  it as constant-time.
+* The Xiphos code shows no secret-dependent branch or memory access under Valgrind taint
+  tracking (`make ct`), on the inputs, compiler, flags and two Kopis backends that were run.
+  That is evidence, not a proof, and it says nothing about other compilers or CPUs, or about
+  side channels other than branches and addresses.
+* `FailureWork::DummyWork` is a cost model for the benchmark. It is not a constant-time
+  closure and must not be used as one.
+* Timings come from single machines, single-threaded and unbatched. Read the ratios.
 * `SecretKey::decap_with_result` takes a closure typed exactly as in the draft and inspects its
   `Result` with an ordinary branch. The draft says that this alone is not sufficient
   ([`draft-str4d-xiphos.md:276-277`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L276-L277));
@@ -191,7 +198,7 @@ This repository makes no such claim either.
 * The assurances of upstream `kopis-rs` (Lean proofs, constant-time checks) are about Kopis as
   shipped upstream. They do not cover the Xiphos composition, and they do not cover the patch
   this repository applies to the vendored crate ([`vendor/README.md`](vendor/README.md)).
-* `make kopis-ct` runs only the Valgrind phase of upstream's check, on the machine at hand; it
-  skips the instruction scan.
+* `make kopis-ct` and `make ct` run Valgrind only. Upstream's second phase, a scan of the
+  compiled instructions, is skipped for Kopis and has no counterpart for Xiphos here.
 * Benchmarks from CI runners are noisy and are an order of magnitude at best.
 * The drafts may change. Everything here is tied to the commit named above.

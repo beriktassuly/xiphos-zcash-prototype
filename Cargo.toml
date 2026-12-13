@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/xiphos", "crates/xiphos-zcash", "crates/xiphos-vectors"]
+members = [
+    "crates/xiphos",
+    "crates/xiphos-zcash",
+    "crates/xiphos-vectors",
+    "crates/xiphos-bench",
+    "crates/xiphos-ct",
+]
 # `vendor/kopis` keeps upstream's own manifest unchanged (it is a workspace root with its
 # constant-time harness as a member), so it stays outside this workspace and is consumed as a
 # path dependency. See vendor/README.md.
@@ -41,3 +47,9 @@ ff = "0.14"
 blake2b_simd = "1"
 chacha20poly1305 = { version = "0.11", default-features = false }
 rand_core = { version = "0.10", default-features = false }
+
+# Optimised like a release build, with full debug information so that Valgrind can name the
+# function and line of what it reports. Used only by scripts/ct-xiphos.sh.
+[profile.ct]
+inherits = "release"
+debug = 2

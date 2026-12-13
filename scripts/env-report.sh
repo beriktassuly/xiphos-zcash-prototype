@@ -9,7 +9,7 @@ echo "git_dirty:     $(if [ -z "$(git status --porcelain 2>/dev/null)" ]; then e
 echo "kernel:        $(uname -srm)"
 echo "cpu:           $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ *//' || echo unknown)"
 echo "cpu_count:     $(nproc 2>/dev/null || echo unknown)"
-echo "cpu_flags:     $(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | tr ' ' '\n' | grep -E '^(avx2|bmi2|sha_ni|avx512f|gfni)$' | sort | tr '\n' ' ' || true)"
+echo "cpu_flags:     $(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | tr ' ' '\n' | grep -E '^(avx2|bmi2|sha_ni|avx512f|gfni)$' | sort | tr '\n' ' ' | sed 's/ $//' || true)"
 echo "rustc:         $(rustc --version)"
 echo "cargo:         $(cargo --version)"
 echo "valgrind:      $(valgrind --version 2>/dev/null || echo 'not installed')"

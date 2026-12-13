@@ -1,0 +1,20 @@
+[package]
+name = "xiphos-bench"
+description = "Measures what the draft hybrid note encryption costs a scanning wallet: one trial decryption, conventional and hybrid, successful and failed."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+xiphos.workspace = true
+xiphos-zcash.workspace = true
+kopis.workspace = true
+orchard.workspace = true
+zcash_note_encryption.workspace = true
+subtle.workspace = true
+turboshake.workspace = true
+serde.workspace = true
+serde_json.workspace = true

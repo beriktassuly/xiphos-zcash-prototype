@@ -12,7 +12,7 @@ TOOLCHAIN := 1.97.0
 ARTIFACTS := artifacts
 
 .PHONY: help toolchain submodules check test vendor-check vendor-check-upstream lint \
-        vectors vectors-check kopis-ct kopis-bench env-report clean
+        vectors vectors-check kopis-ct kopis-bench ct bench env-report clean
 
 help:
 	@echo "make check                  run every test (the command for reviewers and judges)"
@@ -20,6 +20,8 @@ help:
 	@echo "make vectors                regenerate vectors/ (a no-op unless the generator changed)"
 	@echo "make toolchain              install the pinned Rust toolchain ($(TOOLCHAIN))"
 	@echo "make vendor-check-upstream  compare vendor/kopis with upstream kopis-rs (needs network)"
+	@echo "make bench                  cost of one trial decryption, conventional and hybrid -> $(ARTIFACTS)/bench"
+	@echo "make ct                     Valgrind check of Xiphos and of note decryption -> $(ARTIFACTS)/ct"
 	@echo "make kopis-ct               Kopis constant-time baseline under Valgrind -> $(ARTIFACTS)/ct"
 	@echo "make kopis-bench            Kopis-768 benchmark baseline -> $(ARTIFACTS)/bench"
 	@echo "make clean                  remove build output and $(ARTIFACTS)/"
@@ -64,7 +66,8 @@ vectors-check:
 	cd vectors && sha256sum --check --strict SHA256SUMS
 
 lint:
-	cargo fmt --check --package xiphos --package xiphos-zcash --package xiphos-vectors
+	cargo fmt --check --package xiphos --package xiphos-zcash --package xiphos-vectors \
+		--package xiphos-bench --package xiphos-ct
 	cargo clippy --locked --workspace --all-targets -- -D warnings
 
 env-report:
@@ -83,6 +86,20 @@ kopis-ct: env-report
 kopis-bench: env-report
 	@mkdir -p $(ARTIFACTS)/bench
 	cd vendor/kopis && cargo bench --locked --bench all -- kopis768 2>&1 | tee ../../$(ARTIFACTS)/bench/kopis768-baseline.txt
+
+# What the draft costs a scanning wallet: one trial decryption, conventional and hybrid,
+# successful and failed. One process, one build, fixed inputs.
+bench: env-report
+	@mkdir -p $(ARTIFACTS)/bench
+	cargo build --locked --release --package xiphos-bench
+	target/release/xiphos-bench --json $(ARTIFACTS)/bench/trial-decryption.json 2>&1 | tee $(ARTIFACTS)/bench/trial-decryption.txt
+
+# Secret-dependent branches and memory accesses, by Valgrind taint tracking. The Xiphos checks
+# must be clean; the note-decryption checks record what third-party code does. Both Kopis
+# backends are run, because they are different machine code.
+ct: env-report
+	scripts/ct-xiphos.sh --backend native --out $(ARTIFACTS)/ct
+	scripts/ct-xiphos.sh --backend serial --out $(ARTIFACTS)/ct
 
 clean:
 	cargo clean

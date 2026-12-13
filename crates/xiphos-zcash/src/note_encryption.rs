@@ -14,7 +14,7 @@ use xiphos::params::{CT_SIZE, DIVERSIFIER_SIZE};
 use zcash_note_encryption::{Domain, EphemeralKeyBytes, OutPlaintextBytes};
 use zeroize::Zeroizing;
 
-use crate::kdf::{ka_agree, kdf_x_orchard};
+use crate::kdf::{ka_agree, ka_agree_ivk, kdf_x_orchard};
 use crate::keys::HybridIvk;
 use crate::receiver::HybridReceiver;
 
@@ -256,6 +256,56 @@ pub(crate) fn open_and_check(
     })
 }
 
+/// What the note-decryption closure does when a check fails.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureWork {
+    /// Stop at the first failed check, as `zcash_note_encryption` does for conventional
+    /// notes. This is what [`HybridIvk::try_decrypt`] uses.
+    EarlyExit,
+    /// After a failed check, still perform the remaining steps of F:354-370 on a fixed dummy
+    /// plaintext: parse it, derive `pk_d`, re-derive the ephemeral key and compute the note
+    /// commitment.
+    ///
+    /// **This is a cost model, not a constant-time implementation.** It exists to measure
+    /// what a failed trial costs once it has to do the work of a successful one, as F:347-350
+    /// requires ("accumulate failures and use constant-time selections and dummy
+    /// intermediates rather than secret-dependent early exits, including after failed
+    /// authenticated decryption"). It still branches on the outcome of every check.
+    DummyWork,
+}
+
+/// The compact note plaintext the dummy work runs on: lead byte `0x03`, an all-zero
+/// diversifier, value zero and a fixed `rseed`.
+const DUMMY_COMPACT_PLAINTEXT: [u8; 52] = {
+    let mut p = [0x2au8; 52];
+    p[0] = 0x03;
+    let mut i = 1;
+    while i < 20 {
+        p[i] = 0;
+        i += 1;
+    }
+    p
+};
+
+/// The steps of F:354-370 on the dummy plaintext. The values are discarded; the return value
+/// says whether every step ran (the dummy `rseed` is valid for all but a negligible fraction
+/// of `ρ`).
+fn dummy_work(domain: &IronwoodDomain, ivk: &HybridIvk) -> bool {
+    let compact = orchard::note_encryption::NoteBytesData(DUMMY_COMPACT_PLAINTEXT);
+    let Some((note, _)) =
+        domain.parse_note_plaintext_without_memo_ivk(&ivk.prepared_ivk_c, &compact)
+    else {
+        return false;
+    };
+    let Some(esk) = IronwoodDomain::derive_esk(&note) else {
+        return false;
+    };
+    let epk = IronwoodDomain::ka_derive_public(&note, &esk);
+    core::hint::black_box(IronwoodDomain::epk_bytes(&epk));
+    core::hint::black_box(ExtractedNoteCommitment::from(note.commitment()).to_bytes());
+    true
+}
+
 impl HybridIvk {
     /// Decryption using an incoming viewing key (F:338-371).
     ///
@@ -265,14 +315,32 @@ impl HybridIvk {
     ///
     /// The closure handed to Xiphos is not constant-time; see the crate documentation.
     pub fn try_decrypt(&self, output: &HybridOutput) -> Option<DecryptedNote> {
+        self.try_decrypt_with(output, FailureWork::EarlyExit)
+    }
+
+    /// Whether the dummy work of [`FailureWork::DummyWork`] runs to completion for this
+    /// output. For tests and benchmarks: a cost model that silently skipped its work would
+    /// measure nothing.
+    #[doc(hidden)]
+    pub fn dummy_work_is_complete(&self, output: &HybridOutput) -> bool {
+        output
+            .domain()
+            .is_some_and(|domain| dummy_work(&domain, self))
+    }
+
+    /// [`HybridIvk::try_decrypt`] with a choice of what a failing closure does. The result is
+    /// the same for both choices; only the work differs.
+    pub fn try_decrypt_with(
+        &self,
+        output: &HybridOutput,
+        failure_work: FailureWork,
+    ) -> Option<DecryptedNote> {
         // F:340: a publicly invalid ephemeral key is rejected before anything secret is used.
         IronwoodDomain::epk(&EphemeralKeyBytes(output.ephemeral_key))?;
         let domain = output.domain()?;
 
-        // F:341. `ivk_c` is encoded as its second 32 bytes in the raw IVK encoding.
-        let ivk_c: Zeroizing<[u8; 32]> =
-            Zeroizing::new(self.ivk_c.to_bytes()[32..].try_into().expect("32 bytes"));
-        let shared_secret = ka_agree(&ivk_c, &output.ephemeral_key)?;
+        // F:341.
+        let shared_secret = ka_agree_ivk(&self.ivk_c_scalar, &output.ephemeral_key)?;
 
         // F:343-371.
         let accepted =
@@ -283,6 +351,9 @@ impl HybridIvk {
                     let decrypted = open_and_check(output, &domain, &k_enc, |domain, compact| {
                         domain.parse_note_plaintext_without_memo_ivk(&self.prepared_ivk_c, compact)
                     });
+                    if decrypted.is_none() && failure_work == FailureWork::DummyWork {
+                        core::hint::black_box(dummy_work(&domain, self));
+                    }
                     let (ok, diversifier) = match &decrypted {
                         Some(d) => (1u8, *d.recipient.diversifier().as_array()),
                         None => (0u8, [0u8; DIVERSIFIER_SIZE]),

@@ -1,0 +1,19 @@
+[package]
+name = "xiphos-ct"
+description = "Valgrind-based check for secret-dependent branches and memory accesses in Xiphos-768 and in hybrid note decryption. Modelled on the ct-check harness of kopis-rs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+xiphos.workspace = true
+xiphos-zcash.workspace = true
+orchard.workspace = true
+zcash_note_encryption.workspace = true
+subtle.workspace = true
+
+[build-dependencies]
+cc = "1"

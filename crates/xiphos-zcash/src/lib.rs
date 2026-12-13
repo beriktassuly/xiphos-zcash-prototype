@@ -68,8 +68,9 @@ pub use keys::{
     internal_fvk_bytes,
 };
 pub use note_encryption::{
-    DecryptedNote, ENC_CIPHERTEXT_SIZE, EncryptError, HybridOutput, MEMO_SIZE, NoteCiphertext,
-    OUT_CIPHERTEXT_SIZE, encrypt_note, encrypt_outgoing, encrypt_outgoing_unrecoverable,
+    DecryptedNote, ENC_CIPHERTEXT_SIZE, EncryptError, FailureWork, HybridOutput, MEMO_SIZE,
+    NoteCiphertext, OUT_CIPHERTEXT_SIZE, encrypt_note, encrypt_outgoing,
+    encrypt_outgoing_unrecoverable,
 };
 pub use receiver::{
     HYBRID_ORCHARD_IVK_TYPECODE, HYBRID_ORCHARD_RECEIVER_SIZE, HYBRID_ORCHARD_RECEIVER_TYPECODE,

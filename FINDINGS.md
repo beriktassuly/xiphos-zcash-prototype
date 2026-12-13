@@ -152,6 +152,13 @@ substitution is prevented "requires separate analysis").
 **Why it matters, and how much:** the draft already says the sender cannot check the
 relationship; it does not say what happens when the relationship does not hold. The
 consequence is a payment that exists on chain and that the recipient's scanning never reports.
+In the first case the funds are not destroyed. The secret vector `s` is shared by all
+diversified keys (X:186-188), so the recipient recovers `m`, derives the note key and decrypts
+the note completely; the only thing that fails is the re-encryption under the public key for
+the `d` found in the note. The note itself is an ordinary note to the recipient's own address
+with a matching commitment. A wallet that broke the draft's requirement and released the note
+anyway could show it; the draft requires rejection (F:343-350, F:373), and this implementation
+rejects.
 This needs a receiver that was assembled wrongly on purpose or by a faulty implementation: a
 Unified Address carries a checksum (ZIP 316), so transmission errors are not the concern. A
 party who can substitute a whole address can redirect a payment in any address scheme; what is
@@ -166,29 +173,128 @@ check that does not exist. A test vector of this kind (`note-after-decrypt-0`) e
 rejection path of the note-level closure.
 **Related:** U-09.
 
+### F-05. What the draft requires of a failed trial costs about ten times today's failed trial; Xiphos is 3% of it — `measured`
+
+**Draft:** F:343-350 (inside the closure, failures must be accumulated "rather than
+secret-dependent early exits, including after failed authenticated decryption"), X:270-277,
+F:413-414 and F:429-433 (in a bundle of the new variant every output is scanned both
+conventionally and as a hybrid output; neither result permits skipping the other).
+**Observation:** one trial decryption by a key that does not own the output, which is what a
+scanning wallet does almost all of the time:
+
+| Row of `make bench` | What it is | Median | Relative |
+|---|---|---|---|
+| `ironwood/trial_fail` | today: key agreement, KDF, authenticated decryption fails, return | 91 µs | 1 |
+| `hybrid/trial_fail_early_exit` | the hybrid construction with a closure that also returns at the first failed check, which the draft does not allow | 101 µs | 1.11 |
+| `hybrid/trial_fail_dummy_work` | the same, with the remaining note-decryption steps performed on a dummy plaintext after the failed check | 978 µs | 10.80 |
+| `xiphos768/decap_closure_fails` | the Xiphos part of any failed trial: decrypt, hashes, fallback key derivation, re-encryption | 27 µs | 0.03 of the row above |
+
+The dummy steps cost 878 µs, of which the two Orchard note commitments they contain account
+for 71% (`ironwood/note_commitment`, 311 µs each).
+**Evidence:** [`docs/measurements/2026-12-13-dev-vm/trial-decryption.txt`](docs/measurements/2026-12-13-dev-vm/trial-decryption.txt)
+and `.json`, from `make bench` on the machine described in
+[`docs/measurements/2026-12-13-dev-vm/env.txt`](docs/measurements/2026-12-13-dev-vm/env.txt): a virtualised x86-64 machine,
+2 vCPUs of an Intel Xeon at 2.10 GHz, rustc 1.97.0. `dummy_work_changes_nothing_but_the_work`
+in `crates/xiphos-zcash/tests/hybrid_notes.rs` checks that the dummy steps do run and never
+change the answer.
+**What this is and is not:** the third row is a *cost model*: the work of the successful path
+performed on a fixed dummy plaintext, with the existing `orchard` code. It is not a
+constant-time implementation; one could be cheaper or dearer. Everything is single-threaded
+and unbatched, on one machine; a wallet that batches key agreement will see a different
+baseline. The ratios, not the microseconds, are the result.
+**Why it matters:** the cost of post-quantum privacy in scanning is usually discussed as the
+cost of the KEM. Here the KEM adds 11% to a failed trial. The roughly tenfold increase comes
+from the
+requirement that a failed trial do the work of a successful one, and that work is classical:
+two scalar multiplications, a hash to the curve and two Sinsemilla commitments. For an output
+of the new bundle variant, which is scanned both ways, the model gives 11.80 times today's cost
+per output and key.
+**Question for the authors** (`hypothesis`, not analysed): what the requirement has to hide
+is the case "the closure succeeded, and the ciphertext is not a valid encapsulation" (F-02).
+Would it be acceptable for the closure to end after authenticated decryption, returning the
+diversifier from the plaintext, and for the remaining note checks (F:354-370) to run only
+after Xiphos has accepted the ciphertext? A failed authenticated decryption and a successful
+one followed by a failed re-encryption would then do the same work, without any dummy note
+commitment; in this cost model that is the second row, 1.11, provided the authenticated
+decryption itself selects rather than branches (see F-06). The note checks would then be able
+to fail after Xiphos accepted, which reveals only what an honest-ciphertext sender already
+knows. We have not analysed this ordering.
+
+### F-06. The note-decryption steps of the closure branch on and index by secrets in the code wallets use today — `measured`
+
+**Draft:** X:270-277 ("The closure MUST likewise avoid secret-dependent timing. An ordinary
+branching `Result` implementation alone does not satisfy these requirements"), F:347-350.
+**Method:** Valgrind taint tracking, as in the `ct-check` harness of `kopis-rs`: the incoming
+viewing keys are marked undefined, and every conditional jump and every memory address that
+depends on them is reported (`make ct`, `crates/xiphos-ct`). Two builds: Kopis's AVX2 backend
+and its portable one.
+**Observation:**
+1. *Xiphos itself.* Secret-key expansion and public-key derivation, encapsulation, and
+   decapsulation on six kinds of input (accepted; closure failure on a valid, a modified and
+   an arbitrary ciphertext; closure success followed by a failed re-encryption; closure
+   success with another diversifier), with a closure that compares in constant time: **no
+   report**, in both builds. A positive control — the same decapsulation with the closure
+   typed as the draft types it and inspected with an ordinary branch — is reported, at the
+   branch, as X:276-277 predicts.
+2. *A failed trial of the hybrid note decryption* (`note/trial_fail`): two places. One is in
+   the AEAD: `chacha20poly1305` verifies the tag and branches on the outcome before it
+   decrypts. The other is a test for the identity point inside `pasta_curves`' point encoding,
+   whose outcome is the same for every valid key.
+3. *A trial in which the note decrypts* (`note/trial_success`): 37 places in 111 call stacks.
+   They include the table lookup of Sinsemilla indexed by chunks of the decrypted note
+   (`sinsemilla` 0.2.1, `src/lib.rs:94`, `SINSEMILLA_S[j]`), the square-root tables of
+   `pasta_curves` used when hashing the diversifier to the curve, branches in point addition,
+   and windowed scalar multiplication with the incoming viewing key.
+4. *A trial in which the note decrypts and Xiphos then rejects* (`note/trial_reject_after_note`,
+   the situation of F-02 and F-04): the same 37 places in the same 111 call stacks as a
+   successful trial. With the early-exit closure it also takes 868 µs longer than a failed
+   trial (`hybrid_reject_after_note - hybrid_fail_early_exit` in the benchmark).
+**Evidence:** [`docs/measurements/2026-12-13-dev-vm/ct-xiphos-native-summary.txt`](docs/measurements/2026-12-13-dev-vm/ct-xiphos-native-summary.txt)
+and [`ct-xiphos-serial-summary.txt`](docs/measurements/2026-12-13-dev-vm/ct-xiphos-serial-summary.txt);
+the full Valgrind logs are in the `ct-check` artifact of CI. Valgrind 3.22.0, rustc 1.97.0,
+`-C target-cpu=x86-64-v3`.
+**Limits of the method:** it sees the instructions that ran on these inputs, for this compiler
+and these flags; "no report" is not a proof. It says that a branch or address depends on a
+secret, not that the dependence can be exploited. And it does not follow a secret through a
+branch: once code has branched on a secret, what that code computes is no longer marked. That
+is why the two `classical/*` checks — conventional Ironwood scanning, entirely `orchard` and
+`zcash_note_encryption` — report only the windowed scalar multiplication of the key agreement
+and nothing after it: the marking is lost there. Their lower counts do not mean that
+conventional decryption does less of this; it runs the same parsing and commitment code.
+**Why it matters:** none of this is a defect in those crates. They were written for a setting
+in which the outcome of authenticated decryption may be acted on at once. The draft changes
+that setting: between the provisional key and the final check, whether the closure succeeded
+is a secret, and items 3 and 4 show that the existing code reveals it both by what it executes
+and by how long it takes. An implementation that meets X:275-277 by making the whole closure
+constant-time needs constant-time replacements for each of these: an AEAD that selects instead
+of branching, hashing to the curve, scalar multiplication, Sinsemilla with a secret message,
+point encoding. Item 2 shows how little is left if the closure ends after authenticated
+decryption (the question in F-05).
+**Suggestion:** say in the draft which parts of note decryption the closure's constant-time
+requirement is meant to cover, and whether reusing the pool's existing decryption routine
+inside the closure is acceptable. As written, the obvious implementation is the non-compliant
+one.
+
+### F-07. Sharing the ciphertext hash between viewing keys saves 6% of a decapsulation — `measured`
+
+**Draft:** X:409-419 (the ciphertext is hashed separately so that keys tried against one
+ciphertext share the hash; "the expected benefit is for multiple-key scanning, and its size
+remains to be measured").
+**Observation:** hashing the 1,088-byte ciphertext takes 1.76 µs; the per-key hash of 64 bytes
+takes 0.23 µs; the Xiphos part of one failed trial takes 27.2 µs. Each viewing key after the
+first therefore saves about 6% of its Xiphos work by reusing the hash, and about 0.2% of a
+failed trial with dummy work (F-05).
+**Evidence:** rows `xiphos768/hash_ciphertext`, `xiphos768/hash_64_bytes`,
+`xiphos768/decap_closure_fails` of [`docs/measurements/2026-12-13-dev-vm/trial-decryption.txt`](docs/measurements/2026-12-13-dev-vm/trial-decryption.txt);
+same machine and caveats as F-05. This implementation does not share the hash between keys;
+the figure is what sharing would save.
+
 ## Under investigation
 
-U-01, U-05 and U-10 have become F-03, F-02 and F-01.
+U-01, U-02, U-03, U-05 and U-10 have become F-03, F-05, F-06, F-02 and F-01.
 
 The entries below are a work plan, not results. Each is listed with the draft lines it concerns
 and with what would settle it.
-
-### U-02. Cost of a failed trial decryption — not yet measured
-
-**Draft:** F:343-350 (failures must be accumulated with constant-time selections and dummy
-intermediates, including after failed authenticated decryption), X:270-277, X:329-334.
-**What would settle it:** a benchmark of one failed trial in three variants: the classical path
-with its early exit, the full closure on dummy values, and the share of that taken by the note
-commitment.
-
-### U-03. Secret-dependent table lookups inside the closure — `hypothesis`
-
-**Draft:** F:348-350, X:275-277 (the closure must avoid secret-dependent timing).
-**Hypothesis:** recomputing the Orchard note commitment inside the closure indexes a
-precomputed table with bits of the decrypted plaintext in the `sinsemilla` crate, which would
-be a secret-dependent memory access in the sense of the draft's requirement.
-**What would settle it:** a Valgrind taint run of the composed decapsulation, built on the same
-method upstream `kopis-rs` uses for Kopis.
 
 ### U-04. Acting on a closure result before final validation — `hypothesis`
 
@@ -200,8 +306,10 @@ before the re-encryption check completes (for example, requesting the full trans
 light-wallet server) gives the sender a plaintext-checking oracle on the long-lived Xiphos
 secret.
 **State:** the precondition is confirmed (F-02, case b): a sender can modify a ciphertext so
-that the closure still succeeds and only the re-encryption check fails. Whether and at what
-cost this recovers the secret is not shown here.
+that the closure still succeeds and only the re-encryption check fails. An implementation
+whose closure returns early makes that case observable without any deliberate action by the
+wallet: it runs different code and takes about 0.9 ms longer (F-06, item 4). Whether and at
+what cost this recovers the secret is not shown here.
 **What would settle it:** an argument or simulation for the number of queries.
 
 ### U-06. Number of LWR samples revealed per secret — note in preparation
@@ -255,8 +363,14 @@ be checked.
   independent of the closure outcome.
 * **Closure of the note decryption.** The closure that `HybridIvk::try_decrypt` hands to Xiphos
   is not constant-time: it calls `orchard`'s note parsing and returns early on the first
-  failed check. The draft requires failures to be accumulated (F:347-350). Whether that can be
-  met with the existing `orchard` code is U-03.
+  failed check. The draft requires failures to be accumulated (F:347-350). F-06 records what
+  that code does under taint tracking; `FailureWork::DummyWork` is a cost model of the
+  requirement (F-05), not an implementation of it.
+* **Recipient-side key agreement.** The scalar of `ivk_c` is parsed once when the key is
+  imported, and the shared secret is not tested for the identity during a trial: for a
+  validated non-zero scalar and a validated non-identity ephemeral key it cannot be. This
+  removed two secret-dependent branches that the first Valgrind run found in this
+  repository's own code.
 * **Key agreement and internal full viewing key.** `orchard` does not export the shared
   secret of its key agreement as bytes, nor `rivk_internal`. Both are needed (F:260-261,
   F:178-179) and are recomputed in `crates/xiphos-zcash`, with tests that tie them back to
