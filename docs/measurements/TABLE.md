@@ -8,45 +8,45 @@ Medians of 31 batches, one thread. A timing from one machine says little about a
 
 | | `ci-ubuntu-24.04` | `dev-vm` | `runner-i5-8300h` |
 |---|---|---|---|
-| CPU | Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz | Intel(R) Xeon(R) Processor @ 2.10GHz | Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz |
-| Recorded (UTC) | 2026-12-13T17:36:13Z | 2026-12-13T18:17:13Z | 2026-12-13T18:38:09Z |
+| CPU | AMD EPYC 9V74 80-Core Processor | Intel(R) Xeon(R) Processor @ 2.10GHz | Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz |
+| Recorded (UTC) | 2026-12-13T18:40:37Z | 2026-12-13T18:17:13Z | 2026-12-13T18:38:09Z |
 | **A failed conventional trial, three ways** |  |  |  |
-| `ironwood/trial_fail`: `orchard` and `zcash_note_encryption`, one trial at a time | 94.3 µs | 94.4 µs | 88.3 µs |
-| `ironwood/batch_trial_fail`: the same crates through their batch interface, per output | not in this run | 57.6 µs | 55.2 µs |
-| `baseline/trial_fail`: this repository's classical code, one trial at a time; the code the hybrid rows share | not in this run | 67.4 µs | 69.9 µs |
+| `ironwood/trial_fail`: `orchard` and `zcash_note_encryption`, one trial at a time | 85.9 µs | 94.4 µs | 88.3 µs |
+| `ironwood/batch_trial_fail`: the same crates through their batch interface, per output | 53.3 µs | 57.6 µs | 55.2 µs |
+| `baseline/trial_fail`: this repository's classical code, one trial at a time; the code the hybrid rows share | 66.5 µs | 67.4 µs | 69.9 µs |
 | **Where the difference between them is** |  |  |  |
-| `step/orchard_epk_decode_and_prepare`: `orchard` decodes the ephemeral key and builds a window table | not in this run | 10.9 µs | 11.9 µs |
-| `step/orchard_ka_agree_prepared`: `orchard` key agreement with prepared keys | not in this run | 76.8 µs | 90.8 µs |
-| `step/own_ka_agree`: this repository decodes, multiplies and encodes | not in this run | 62.9 µs | 109.6 µs |
-| `step/aead_reject`: authenticated decryption that fails | not in this run | 1.7 µs | 1.4 µs |
-| `step/aead_select_reject`: EXPERIMENT, the selecting authenticated decryption that fails | not in this run | 2.3 µs | 2.0 µs |
+| `step/orchard_epk_decode_and_prepare`: `orchard` decodes the ephemeral key and builds a window table | 9.9 µs | 10.9 µs | 11.9 µs |
+| `step/orchard_ka_agree_prepared`: `orchard` key agreement with prepared keys | 71.9 µs | 76.8 µs | 90.8 µs |
+| `step/own_ka_agree`: this repository decodes, multiplies and encodes | 57.6 µs | 62.9 µs | 109.6 µs |
+| `step/aead_reject`: authenticated decryption that fails | 1.6 µs | 1.7 µs | 1.4 µs |
+| `step/aead_select_reject`: EXPERIMENT, the selecting authenticated decryption that fails | 2.2 µs | 2.3 µs | 2.0 µs |
 | **What Xiphos adds to a failed trial** |  |  |  |
-| `xiphos768/decap_closure_fails`: decrypt, hashes, fallback key derivation, re-encryption | 25.9 µs | 27.9 µs | 28.8 µs |
-| measured directly: `hybrid/trial_fail_early_exit` − `baseline/trial_fail` | not in this run | 32.5 µs | 28.5 µs |
-| as a fraction of `baseline/trial_fail` | not in this run | 0.41 | 0.41 |
-| as a fraction of `ironwood/trial_fail` | 0.27 | 0.30 | 0.33 |
-| as a fraction of `ironwood/batch_trial_fail` | not in this run | 0.48 | 0.52 |
-| `ironwood/note_commitment`: one Orchard note commitment, for scale | 314.8 µs | 308.3 µs | 304.6 µs |
+| `xiphos768/decap_closure_fails`: decrypt, hashes, fallback key derivation, re-encryption | 22.1 µs | 27.9 µs | 28.8 µs |
+| measured directly: `hybrid/trial_fail_early_exit` − `baseline/trial_fail` | 21.2 µs | 32.5 µs | 28.5 µs |
+| as a fraction of `baseline/trial_fail` | 0.33 | 0.41 | 0.41 |
+| as a fraction of `ironwood/trial_fail` | 0.26 | 0.30 | 0.33 |
+| as a fraction of `ironwood/batch_trial_fail` | 0.41 | 0.48 | 0.52 |
+| `ironwood/note_commitment`: one Orchard note commitment, for scale | 285.1 µs | 308.3 µs | 304.6 µs |
 | **Failed hybrid trial relative to `baseline/trial_fail` (same classical code: what the draft adds)** |  |  |  |
-| closure returns at the first failed check (not allowed by the draft) | not in this run | 1.48 | 1.41 |
-| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | not in this run | 14.14 | 13.15 |
-| the same with one note commitment, as the draft's steps need | not in this run | 9.57 | 8.79 |
-| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | not in this run | 1.38 | 1.45 |
-| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | not in this run | 1.38 | 1.41 |
+| closure returns at the first failed check (not allowed by the draft) | 1.32 | 1.48 | 1.41 |
+| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | 13.30 | 14.14 | 13.15 |
+| the same with one note commitment, as the draft's steps need | 9.01 | 9.57 | 8.79 |
+| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | 1.33 | 1.38 | 1.45 |
+| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | 1.33 | 1.38 | 1.41 |
 | **Failed hybrid trial relative to `ironwood/trial_fail` (different classical code)** |  |  |  |
-| closure returns at the first failed check (not allowed by the draft) | 1.07 | 1.06 | 1.11 |
-| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | 10.36 | 10.09 | 10.40 |
-| the same with one note commitment, as the draft's steps need | 7.02 | 6.83 | 6.95 |
-| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | 1.06 | 0.98 | 1.14 |
-| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | 1.06 | 0.98 | 1.12 |
+| closure returns at the first failed check (not allowed by the draft) | 1.02 | 1.06 | 1.11 |
+| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | 10.30 | 10.09 | 10.40 |
+| the same with one note commitment, as the draft's steps need | 6.98 | 6.83 | 6.95 |
+| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | 1.03 | 0.98 | 1.14 |
+| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | 1.03 | 0.98 | 1.12 |
 | **Failed hybrid trial relative to `ironwood/batch_trial_fail` (different classical code; the hybrid rows are not batched)** |  |  |  |
-| closure returns at the first failed check (not allowed by the draft) | not in this run | 1.73 | 1.78 |
-| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | not in this run | 16.53 | 16.63 |
-| the same with one note commitment, as the draft's steps need | not in this run | 11.18 | 11.12 |
-| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | not in this run | 1.61 | 1.83 |
-| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | not in this run | 1.61 | 1.78 |
+| closure returns at the first failed check (not allowed by the draft) | 1.65 | 1.73 | 1.78 |
+| closure does the remaining steps on a dummy plaintext, `orchard` as it is (two note commitments) | 16.60 | 16.53 | 16.63 |
+| the same with one note commitment, as the draft's steps need | 11.25 | 11.18 | 11.12 |
+| EXPERIMENT, not in the draft: note checks deferred until Xiphos accepted | 1.66 | 1.61 | 1.83 |
+| EXPERIMENT, not in the draft: the same when the closure succeeds and Xiphos rejects | 1.66 | 1.61 | 1.78 |
 | **Extra time when the closure succeeds and Xiphos rejects, over a failed trial** |  |  |  |
-| drafted order, closure with early exit | 877.9 µs | 863.3 µs | 832.0 µs |
+| drafted order, closure with early exit | 798.6 µs | 863.3 µs | 832.0 µs |
 | EXPERIMENT, not in the draft: deferred order | 0.0 µs | 0.2 µs | -2.6 µs |
 | **Sharing the ciphertext hash between viewing keys** |  |  |  |
 | `xiphos768/hash_ciphertext` as a fraction of `xiphos768/decap_closure_fails` | 0.07 | 0.07 | 0.07 |
