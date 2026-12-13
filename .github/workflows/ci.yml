@@ -46,7 +46,8 @@ jobs:
           path: artifacts/
           if-no-files-found: error
 
-  # vendor/kopis is byte-for-byte upstream kopis-rs at the pinned commit (plus recorded patches).
+  # vendor/kopis is upstream kopis-rs at the pinned commit with patches/kopis/ applied, byte for
+  # byte.
   vendor-upstream:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

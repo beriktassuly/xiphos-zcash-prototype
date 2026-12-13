@@ -5,4 +5,6 @@ Makefile text eol=lf
 # platform, so no end-of-line conversion is ever applied to them. These rules come last so that
 # they win over the ones above.
 vendor/** -text
+vectors/** -text
+patches/** -text
 *.jsonl -text

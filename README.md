@@ -72,11 +72,12 @@ heights that would make that possible
 | Kopis KEM underneath Xiphos: vendored `kopis-rs`, checked against two independent sets of known-answer vectors (upstream's and C2SP/CCTV's), all three parameter sets | **done** |
 | Reproducible build: pinned toolchain, lockfiles, vendored-code integrity check, CI | **done** |
 | Baselines for Kopis only: constant-time check under Valgrind, Kopis-768 benchmark | **done** (`make kopis-ct`, `make kopis-bench`) |
-| Xiphos-768: diversified keys, encapsulation, closure-based decapsulation | not started |
+| Xiphos-768: diversified keys, encapsulation, closure-based decapsulation with the fallback path and the deferred re-encryption check ([`crates/xiphos`](crates/xiphos/src/kem.rs)) | **done**, tested; not checked for constant-time behaviour yet |
+| Test vectors for Xiphos-768, including ciphertexts that must be rejected although the enclosing decryption succeeds ([`vectors/`](vectors/README.md)) | **done** |
 | Hybrid Orchard note encryption, viewing-key derivation, receivers | not started |
-| Test vectors for Xiphos and hybrid notes | not started |
+| Test vectors for hybrid notes | not started |
 | Cost of a trial decryption, constant-time check of the composition | not started |
-| Findings | none yet; see [`FINDINGS.md`](FINDINGS.md) |
+| Findings | two confirmed by tests; see [`FINDINGS.md`](FINDINGS.md) |
 
 ## 3. Submitted version
 
@@ -109,14 +110,16 @@ What `make check` does:
 
 | Step | What it establishes |
 |---|---|
-| `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 53 files |
-| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes |
+| `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
+| `sha256sum --check` in `vectors/` | the Xiphos vector file is the recorded one |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01) |
 | `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
 
 Optional:
 
 ```sh
 make lint                    # rustfmt and clippy
+make vectors                 # regenerate vectors/ from crates/xiphos-vectors (no change expected)
 make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
 make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
 make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
@@ -133,8 +136,9 @@ event rules allow; the commit history shows what was done when. Nothing was reus
 author's earlier projects.
 
 **Third-party code and data.** The Kopis KEM is the vendored `kopis-rs` crate by Michael
-Rosenberg (MIT OR Apache-2.0), unmodified; the per-vector test logic is adapted from its
-known-answer test. The C2SP/CCTV vectors are a git submodule and are not redistributed. The
+Rosenberg (MIT OR Apache-2.0) with one additive patch that exports the internal functions
+Xiphos is built from ([`patches/kopis/0001-hazmat.patch`](patches/kopis/0001-hazmat.patch));
+the per-vector test logic for Kopis is adapted from its known-answer test. The C2SP/CCTV vectors are a git submodule and are not redistributed. The
 full list, with revisions and licences, is in [`THIRD-PARTY.md`](THIRD-PARTY.md) and
 [`vendor/README.md`](vendor/README.md).
 
@@ -157,10 +161,22 @@ This repository makes no such claim either.
 
 **Limitations at this commit.**
 
-* Nothing specific to Xiphos is implemented yet (see [Status](#status)).
-* The assurances of upstream `kopis-rs` (Lean proofs, constant-time checks) are about Kopis.
-  They do not cover the Xiphos composition, and they stop describing the compiled code as
-  soon as the vendored crate is patched ([`vendor/README.md`](vendor/README.md)).
+* Xiphos-768 is implemented, but only as a KEM: there is no note encryption, no viewing-key
+  derivation and no address encoding yet (see [Status](#status)).
+* The Xiphos code is written to avoid secret-dependent branches and uses constant-time
+  selection and comparison, but this has **not** been checked with any tool yet. Do not read
+  it as constant-time.
+* `SecretKey::decap_with_result` takes a closure typed exactly as in the draft and inspects its
+  `Result` with an ordinary branch. The draft says that this alone is not sufficient
+  ([`draft-str4d-xiphos.md:276-277`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-xiphos.md#L276-L277));
+  it exists for tests. `SecretKey::decap` takes a closure that reports success as a
+  constant-time flag instead.
+* The Xiphos vectors are produced and checked by the same implementation. They pin its
+  behaviour and let another implementation compare; they are not an independent confirmation
+  that this implementation reads the draft correctly.
+* The assurances of upstream `kopis-rs` (Lean proofs, constant-time checks) are about Kopis as
+  shipped upstream. They do not cover the Xiphos composition, and they do not cover the patch
+  this repository applies to the vendored crate ([`vendor/README.md`](vendor/README.md)).
 * `make kopis-ct` runs only the Valgrind phase of upstream's check, on the machine at hand; it
   skips the instruction scan.
 * Benchmarks from CI runners are noisy and are an order of magnitude at best.

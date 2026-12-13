@@ -29,6 +29,10 @@ mod pke;
 mod sample;
 mod ser;
 
+// Xiphos prototype patch (not upstream). See `src/hazmat.rs`.
+#[cfg(feature = "hazmat")]
+pub use pke::hazmat;
+
 pub use impls::*;
 
 use turboshake::{

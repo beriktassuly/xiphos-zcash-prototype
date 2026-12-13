@@ -10,6 +10,9 @@ publish.workspace = true
 
 [dependencies]
 kopis.workspace = true
+subtle.workspace = true
+turboshake.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 hex.workspace = true

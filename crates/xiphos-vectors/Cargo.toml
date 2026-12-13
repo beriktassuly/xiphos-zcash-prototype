@@ -1,0 +1,20 @@
+[package]
+name = "xiphos-vectors"
+description = "Deterministic generator and checker for the Xiphos-768 test vectors in vectors/."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+xiphos.workspace = true
+kopis.workspace = true
+turboshake.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+subtle.workspace = true

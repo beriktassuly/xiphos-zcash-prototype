@@ -12,11 +12,12 @@ TOOLCHAIN := 1.97.0
 ARTIFACTS := artifacts
 
 .PHONY: help toolchain submodules check test vendor-check vendor-check-upstream lint \
-        kopis-ct kopis-bench env-report clean
+        vectors vectors-check kopis-ct kopis-bench env-report clean
 
 help:
 	@echo "make check                  run every test (the command for reviewers and judges)"
 	@echo "make lint                   rustfmt and clippy on this repository's own crates"
+	@echo "make vectors                regenerate vectors/ (a no-op unless the generator changed)"
 	@echo "make toolchain              install the pinned Rust toolchain ($(TOOLCHAIN))"
 	@echo "make vendor-check-upstream  compare vendor/kopis with upstream kopis-rs (needs network)"
 	@echo "make kopis-ct               Kopis constant-time baseline under Valgrind -> $(ARTIFACTS)/ct"
@@ -34,7 +35,7 @@ submodules:
 		git submodule update --init third_party/cctv; \
 	fi
 
-check: submodules vendor-check test
+check: submodules vendor-check vectors-check test
 	@echo
 	@echo "=== make check: PASS ==="
 
@@ -48,8 +49,20 @@ vendor-check:
 vendor-check-upstream:
 	scripts/check-vendor.sh --upstream
 
+# The Xiphos test vectors are a pure function of crates/xiphos-vectors. `make vectors` rewrites
+# them; `make check` verifies the checksum here and, in the test suite, that the committed file
+# is byte-for-byte what the generator produces and that every vector behaves as it says.
+vectors:
+	cargo run --locked --quiet --package xiphos-vectors > vectors/xiphos768.json.tmp
+	mv vectors/xiphos768.json.tmp vectors/xiphos768.json
+	cd vectors && sha256sum xiphos768.json > SHA256SUMS
+	@cat vectors/SHA256SUMS
+
+vectors-check:
+	cd vectors && sha256sum --check --strict SHA256SUMS
+
 lint:
-	cargo fmt --check --package xiphos
+	cargo fmt --check --package xiphos --package xiphos-vectors
 	cargo clippy --locked --workspace --all-targets -- -D warnings
 
 env-report:

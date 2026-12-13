@@ -25,6 +25,9 @@ hybrid-array = { version = "0.4", features = ["extra-sizes"] }
 default = ["getrandom"]
 # Enables the OS-RNG conveniences `Kem::generate_keypair` and `Encapsulate::encapsulate`
 getrandom = ["kem/getrandom"]
+# Xiphos prototype patch (not upstream): exports the internal PKE building blocks that a
+# diversified-key construction needs. Nothing in the crate changes when this is off.
+hazmat = []
 
 [dev-dependencies]
 rand = "0.9"

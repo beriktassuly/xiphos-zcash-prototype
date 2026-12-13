@@ -308,6 +308,12 @@ fn decode_msg<const T: usize>(mut r: RingElem) -> RingElem {
     r
 }
 
+// Xiphos prototype patch (not upstream). A child module, so that it can reach the private
+// items of this file without changing their visibility.
+#[cfg(feature = "hazmat")]
+#[path = "hazmat.rs"]
+pub mod hazmat;
+
 #[cfg(test)]
 mod test {
     use super::*;

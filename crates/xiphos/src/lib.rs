@@ -8,30 +8,39 @@
 //! This crate is written against one fixed revision of the draft:
 //!
 //! * `zcash/zips` pull request #1499, commit [`SPEC_COMMIT`],
-//!   files `zips/draft-str4d-xiphos.md` and `zips/draft-str4d-full-pq-privacy.md`.
+//!   file `zips/draft-str4d-xiphos.md` (cited below as `X:NNN`, a line number in that file).
 //!
-//! # What is here at this stage
+//! # What is implemented
 //!
-//! Stage 0 of the project only fixes the foundations:
+//! Xiphos-768, i.e. Xiphos over the Kopis-768 parameter set, for any diversifier length:
 //!
-//! * the parameters and domain separators of the draft, transcribed in [`params`];
-//! * the underlying Kopis KEM, taken from the vendored `kopis` crate (`vendor/kopis`) and checked
-//!   against two independent sets of known-answer vectors in `tests/kopis_kat.rs`.
+//! | Draft | Here |
+//! |---|---|
+//! | `XiphosExpandSecretKey` (X:161-167) | [`SecretKey::from_bytes`] |
+//! | `XiphosDerivePublicKey`, `XiphosSkToPk` (X:169-184) | [`SecretKey::public_key`] |
+//! | `XiphosEncap` (X:194-201) | [`encap`] |
+//! | `XiphosPkeDecrypt`, `XiphosDecap` (X:221-262) | [`SecretKey::decap`], [`SecretKey::decap_with_result`] |
 //!
-//! The Xiphos algorithms themselves (diversified key derivation, encapsulation and closure-based
-//! decapsulation) arrive in the next stage. Nothing in this crate implements them yet, and no
-//! function here should be read as doing so.
+//! The batch scheduling of X:295-336 is not implemented; the draft defines it as equivalent to
+//! running the scalar operation once per trial.
 //!
 //! # What the vendored Kopis crate does and does not give us
 //!
-//! Upstream `kopis` is formally verified against the C2SP Lean specification and has a
-//! constant-time harness. Both statements are about **Kopis**. They say nothing about the Xiphos
-//! composition built on top of it here: diversified keys, the alternate key derivation and the
-//! deferred re-encryption check are outside the scope of upstream's proofs and checks.
+//! The polynomial arithmetic, sampling, encodings and PKE encryption come from the vendored
+//! `kopis` crate through its `hazmat` module, which this repository adds as a patch
+//! (`patches/kopis/0001-hazmat.patch`). Upstream `kopis` is formally verified against the C2SP
+//! Lean specification and has a constant-time harness. Both statements are about **Kopis as
+//! upstream ships it**. They say nothing about the composition in this crate: diversified
+//! keys, the alternate key derivation and the deferred re-encryption check are outside the
+//! scope of upstream's proofs and checks.
 
 #![no_std]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+mod kem;
+
+pub use kem::{ClosureOutput, DecapsulationError, DecryptionError, SecretKey, encap, unchecked};
 
 /// The `zcash/zips` commit this prototype follows (head of pull request #1499).
 pub const SPEC_COMMIT: &str = "b31d2534e9d2c3deb490affe4e124398962ae8bf";
@@ -82,6 +91,14 @@ pub mod params {
     ///
     /// `draft-str4d-xiphos.md`, line 143.
     pub const DOMSEP_FALLBACK: u8 = 0x54;
+
+    /// Kopis domain separator for secret-key expansion (C2SP `kopis.md`), which the draft
+    /// reuses unchanged (`draft-str4d-xiphos.md`, line 162).
+    pub const DOMSEP_KGEXPAND: u8 = 0x01;
+
+    /// Kopis domain separator for the Fujisaki-Okamoto hash (C2SP `kopis.md`), which the draft
+    /// reuses unchanged (`draft-str4d-xiphos.md`, line 196).
+    pub const DOMSEP_FO: u8 = 0x05;
 }
 
 #[cfg(test)]

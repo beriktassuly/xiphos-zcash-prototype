@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/xiphos"]
+members = ["crates/xiphos", "crates/xiphos-vectors"]
 # `vendor/kopis` keeps upstream's own manifest unchanged (it is a workspace root with its
 # constant-time harness as a member), so it stays outside this workspace and is consumed as a
 # path dependency. See vendor/README.md.
@@ -16,9 +16,14 @@ publish = false
 
 [workspace.dependencies]
 # Kopis without the OS-RNG conveniences: everything in this repository is derandomized.
-kopis = { path = "vendor/kopis", default-features = false }
+kopis = { path = "vendor/kopis", default-features = false, features = ["hazmat"] }
+# Same versions as vendor/kopis uses, so there is one copy of each in the build.
+subtle = { version = "2.6", default-features = false, features = ["const-generics"] }
+turboshake = { version = "0.7", default-features = false, features = ["zeroize"] }
+zeroize = { version = "1", default-features = false }
 
 hex = { version = "0.4.3", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+xiphos = { path = "crates/xiphos" }
