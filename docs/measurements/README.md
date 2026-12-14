@@ -6,6 +6,12 @@ traced to a run.
 **[`TABLE.md`](TABLE.md) puts the recorded runs side by side.** It is generated
 (`make measurements`); nothing in it is typed by hand.
 
+**[`IMPACT.md`](IMPACT.md) turns them into a day of chain for a scanning wallet**: megabytes
+of compact data and seconds of trial decryption at the largest load the consensus rules allow.
+It is generated too (`make impact`), from the same recorded runs, from sizes obtained by
+serializing an output, and from consensus constants cited in the file. Those figures are
+estimates, not measurements of a wallet.
+
 Each directory is one machine and contains:
 
 | File | Produced by |
@@ -26,6 +32,7 @@ To record a run of your own:
 make bench && make ct
 scripts/record-measurements.sh my-machine artifacts artifacts
 make measurements
+make impact
 ```
 
 Timings from one machine say little about another, and on one machine they move by several

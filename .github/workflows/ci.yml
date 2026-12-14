@@ -39,10 +39,31 @@ jobs:
           mkdir -p artifacts/logs
           make env-report
           make check 2>&1 | tee artifacts/logs/check.log
+      - name: Demo
+        run: make demo 2>&1 | tee artifacts/logs/demo.log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: check-logs
+          path: artifacts/
+          if-no-files-found: error
+
+  # The drafted order of hybrid note decryption against the experimental deferred order, on
+  # generated outputs (fixed seed): the long run of the test that `make check` runs briefly.
+  # Agreement is functional; it is not a security argument.
+  diff-orders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install the pinned toolchain
+        run: make toolchain
+      - name: Compare the two orders
+        run: make diff-orders
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: diff-orders
           path: artifacts/
           if-no-files-found: error
 

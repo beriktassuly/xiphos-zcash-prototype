@@ -18,11 +18,11 @@ struct Recorded {
     rows: Vec<RecordedRow>,
 }
 
-struct Run {
-    label: String,
-    cpu: String,
-    date: String,
-    median: BTreeMap<String, f64>,
+pub(crate) struct Run {
+    pub(crate) label: String,
+    pub(crate) cpu: String,
+    pub(crate) date: String,
+    pub(crate) median: BTreeMap<String, f64>,
 }
 
 fn env_field(env: &str, key: &str) -> String {
@@ -32,7 +32,7 @@ fn env_field(env: &str, key: &str) -> String {
         .unwrap_or_else(|| "not recorded".into())
 }
 
-fn load(dir: &str) -> Result<Run, String> {
+pub(crate) fn load(dir: &str) -> Result<Run, String> {
     let path = Path::new(dir);
     let json = fs::read_to_string(path.join("trial-decryption.json"))
         .map_err(|e| format!("{dir}/trial-decryption.json: {e}"))?;

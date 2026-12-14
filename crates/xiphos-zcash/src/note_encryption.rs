@@ -101,6 +101,37 @@ impl HybridOutput {
         }
     }
 
+    /// The compact form of a conventional action, as light clients download it today: the
+    /// fields of `orchard::note_encryption::CompactAction` — nullifier, `cmx`,
+    /// `ephemeralKey` and the first 52 bytes of `encCiphertext` — one after another.
+    ///
+    /// The draft defines no wire format for compact data; the order here is `orchard`'s.
+    /// What this function is for is the *size*, obtained by serializing instead of adding
+    /// field lengths by hand.
+    pub fn compact_conventional(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&self.nf_old);
+        out.extend_from_slice(&self.cmx);
+        out.extend_from_slice(&self.ephemeral_key);
+        out.extend_from_slice(&self.enc_ciphertext[..52]);
+        out
+    }
+
+    /// The compact form of an action of the new bundle variant: "Compact scanning data
+    /// contains `ct_x` in addition to the existing commitment, `ephemeralKey`, and 52-byte
+    /// `encCiphertext` prefix" (F:441-443), with `ct_x` placed after `ephemeralKey` as in the
+    /// compact digest (F:436-438). Every action of that variant carries `ct_x`, hybrid or
+    /// not (F:429-431).
+    pub fn compact_hybrid(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&self.nf_old);
+        out.extend_from_slice(&self.cmx);
+        out.extend_from_slice(&self.ephemeral_key);
+        out.extend_from_slice(&self.ct_x);
+        out.extend_from_slice(&self.enc_ciphertext[..52]);
+        out
+    }
+
     /// The `orchard` note-encryption domain for this action: it fixes `ρ` and accepts only
     /// lead byte `0x03` (F:236-239). `None` if `nf_old` or `cmx` is not a field element.
     pub(crate) fn domain(&self) -> Option<IronwoodDomain> {
@@ -181,6 +212,39 @@ pub fn encrypt_note(
         ct_x,
         enc_ciphertext: enc,
     })
+}
+
+/// Seals an arbitrary 564-byte note plaintext for the recipient of `note`, under the hybrid
+/// key derived from a caller-supplied Xiphos shared secret. Returns `ephemeralKey` and
+/// `C^enc`.
+///
+/// **For tests only.** An honest sender uses [`encrypt_note`]. This exists so that tests can
+/// build outputs that no honest sender produces — a plaintext that is not the note's, or a
+/// shared secret that belongs to a Xiphos ciphertext which is not a valid encapsulation — and
+/// check that decryption rejects them.
+#[doc(hidden)]
+pub fn seal_plaintext_unchecked(
+    note: &Note,
+    plaintext: &[u8; NOTE_PLAINTEXT_SIZE],
+    ss_x: &[u8; 32],
+) -> ([u8; 32], [u8; ENC_CIPHERTEXT_SIZE]) {
+    let (ephemeral_key, op) = sender_values(note);
+    let pk_d: [u8; 32] = op[..32].try_into().expect("32 bytes");
+    let esk: Zeroizing<[u8; 32]> = Zeroizing::new(op[32..].try_into().expect("32 bytes"));
+    let shared_secret = ka_agree(&esk, &pk_d).expect("valid keys agree on a non-identity point");
+    let k_enc = Zeroizing::new(kdf_x_orchard(&shared_secret, &ephemeral_key, ss_x));
+    let mut enc = [0u8; ENC_CIPHERTEXT_SIZE];
+    enc[..NOTE_PLAINTEXT_SIZE].copy_from_slice(plaintext);
+    let tag = sym_encrypt(&k_enc, &mut enc[..NOTE_PLAINTEXT_SIZE]);
+    enc[NOTE_PLAINTEXT_SIZE..].copy_from_slice(&tag);
+    (ephemeral_key, enc)
+}
+
+/// The 564-byte plaintext of `note` with `memo`, as [`encrypt_note`] encrypts it. For tests
+/// that modify it before [`seal_plaintext_unchecked`].
+#[doc(hidden)]
+pub fn note_plaintext(note: &Note, memo: &[u8; MEMO_SIZE]) -> [u8; NOTE_PLAINTEXT_SIZE] {
+    IronwoodDomain::note_plaintext_bytes(note, memo).0
 }
 
 /// `C^out` for a sender with an outgoing viewing key (F:315-320): `op = pk_d || esk`

@@ -82,6 +82,7 @@ use zcash_note_encryption::{
     Domain, EphemeralKeyBytes, NoteEncryption, ShieldedOutput, try_note_decryption,
 };
 
+mod impact;
 mod table;
 
 const BATCHES: usize = 31;
@@ -201,10 +202,12 @@ fn main() -> ExitCode {
         match arg.as_str() {
             "--json" => json_path = args.next(),
             "--table" => return table::print(&args.collect::<Vec<_>>()),
+            "--impact" => return impact::print(&args.collect::<Vec<_>>()),
             _ => {
                 eprintln!(
                     "usage: xiphos-bench [--json <path>]\n       \
-                     xiphos-bench --table <measurement-directory>..."
+                     xiphos-bench --table <measurement-directory>...\n       \
+                     xiphos-bench --impact <measurement-directory>..."
                 );
                 return ExitCode::from(2);
             }

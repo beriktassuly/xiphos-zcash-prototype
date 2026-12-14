@@ -12,16 +12,20 @@ TOOLCHAIN := 1.97.0
 ARTIFACTS := artifacts
 
 .PHONY: help toolchain submodules check test vendor-check vendor-check-upstream lint \
-        vectors vectors-check kopis-ct kopis-bench ct bench measurements env-report clean
+        vectors vectors-check kopis-ct kopis-bench ct bench measurements impact demo \
+        diff-orders env-report clean
 
 help:
 	@echo "make check                  run every test (the command for reviewers and judges)"
+	@echo "make demo                   the prototype in five checked steps (no network)"
 	@echo "make lint                   rustfmt and clippy on this repository's own crates"
 	@echo "make vectors                regenerate vectors/ (a no-op unless the generator changed)"
 	@echo "make toolchain              install the pinned Rust toolchain ($(TOOLCHAIN))"
 	@echo "make vendor-check-upstream  compare vendor/kopis with upstream kopis-rs (needs network)"
 	@echo "make bench                  cost of one trial decryption, conventional and hybrid -> $(ARTIFACTS)/bench"
 	@echo "make measurements           regenerate docs/measurements/TABLE.md from the recorded runs"
+	@echo "make impact                 regenerate docs/measurements/IMPACT.md: a day of chain for a wallet"
+	@echo "make diff-orders            long run of the drafted-order / deferred-order comparison"
 	@echo "make ct                     Valgrind check of Xiphos and of note decryption -> $(ARTIFACTS)/ct"
 	@echo "make kopis-ct               Kopis constant-time baseline under Valgrind -> $(ARTIFACTS)/ct"
 	@echo "make kopis-bench            Kopis-768 benchmark baseline -> $(ARTIFACTS)/bench"
@@ -68,7 +72,7 @@ vectors-check:
 
 lint:
 	cargo fmt --check --package xiphos --package xiphos-zcash --package xiphos-vectors \
-		--package xiphos-bench --package xiphos-ct
+		--package xiphos-bench --package xiphos-ct --package xiphos-demo
 	cargo clippy --locked --workspace --all-targets -- -D warnings
 
 env-report:
@@ -103,6 +107,29 @@ measurements:
 	target/release/xiphos-bench --table $$(for d in docs/measurements/*/; do [ -f "$$d/trial-decryption.json" ] && printf '%s ' "$${d%/}"; done) > docs/measurements/TABLE.md.tmp
 	mv docs/measurements/TABLE.md.tmp docs/measurements/TABLE.md
 	@cat docs/measurements/TABLE.md
+
+# A day of chain for a scanning wallet, today and under the draft: bandwidth from serialized
+# sizes, CPU time from the recorded runs, load from cited consensus constants. Arithmetic
+# only; nothing is measured here.
+impact:
+	cargo build --locked --release --package xiphos-bench
+	target/release/xiphos-bench --impact $$(for d in docs/measurements/*/; do [ -f "$$d/trial-decryption.json" ] && printf '%s ' "$${d%/}"; done) > docs/measurements/IMPACT.md.tmp
+	mv docs/measurements/IMPACT.md.tmp docs/measurements/IMPACT.md
+	@cat docs/measurements/IMPACT.md
+
+# The prototype in five steps, each checked as it is printed. No network, no chain.
+demo:
+	cargo build --locked --release --quiet --package xiphos-demo
+	target/release/xiphos-demo
+
+# The drafted order of hybrid note decryption and the experimental deferred order, compared
+# on generated outputs (fixed seed). `make check` runs a short pass of the same test in a
+# debug build; this is the long one. Agreement is functional and no security argument.
+DIFF_CASES ?= 200000
+diff-orders:
+	@mkdir -p $(ARTIFACTS)
+	XIPHOS_DIFF_CASES=$(DIFF_CASES) cargo test --locked --release --package xiphos-zcash \
+		--test diff_orders -- --nocapture drafted_and_deferred_orders_agree 2>&1 | tee $(ARTIFACTS)/diff-orders.txt
 
 # Secret-dependent branches and memory accesses, by Valgrind taint tracking. The Xiphos checks
 # must be clean; the note-decryption checks record what third-party code does. Both Kopis

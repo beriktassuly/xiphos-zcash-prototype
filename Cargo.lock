@@ -953,6 +953,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "xiphos-demo"
+version = "0.0.0"
+dependencies = [
+ "orchard",
+ "subtle",
+ "xiphos",
+ "xiphos-zcash",
+ "zcash_address",
+ "zcash_protocol",
+]
+
+[[package]]
 name = "xiphos-vectors"
 version = "0.0.0"
 dependencies = [

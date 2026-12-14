@@ -9,17 +9,20 @@ An independent implementation, test vectors and measurements for two draft ZIPs:
 > hybrid KDF have not been analysed. Nothing here touches a network or real funds, and no key
 > in this repository protects anything.
 
-## 1. Project and team
+## 1. Team
+
+| Name | Role |
+|---|---|
+| Mukhammedali Beriktassuly | Solo participant: chose the project and its scope, made the design decisions, reviewed and is responsible for all code, tests, measurements and documents |
 
 | | |
 |---|---|
 | Project | xiphos-zcash-prototype |
-| Team | Mukhammedali Beriktassuly (solo) |
 | Event | Zcash Build Weekend Kazakhstan, 19–20 December 2026, online |
 | Category | VI. Developer Tools & Infrastructure |
 | Licence | MIT OR Apache-2.0 for everything written here; third-party material is listed in [`THIRD-PARTY.md`](THIRD-PARTY.md) |
 
-## 2. Problem and solution
+## 2. Project Description
 
 ### The problem
 
@@ -79,7 +82,21 @@ for CI in [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md).
 | F-06 | Under Valgrind taint tracking, this implementation of Xiphos shows no secret-dependent branch or memory access. The note-decryption steps the draft places inside the closure show 36, in the code wallets use today, including Sinsemilla's table lookup. | `measured` |
 | F-07 | Sharing the ciphertext hash between viewing keys, which the draft says "remains to be measured", saves 7% of a decapsulation. | `measured` |
 | F-08 | A Unified Address holding only a hybrid receiver is 1,700 characters; a conventional Orchard one is 106. | `confirmed` |
+| F-09 | The compact data a light wallet downloads grows from 148 to 1,236 bytes per action, for every action of the new bundle variant, hybrid or not. With every block full that is 1,410 MB a day where it is 169 MB today. | `measured` |
 | U-12 | **Question to the authors, not a finding.** If the note checks run after Xiphos's validation instead of inside the closure, a failed trial costs the conventional trial plus Xiphos and nothing more (101 µs and 88 µs instead of 919 and 884), and the two cases that must be indistinguishable are: same work, no report under Valgrind, the same time to within measurement noise. Implemented and measured here as an experiment; **not analysed for security**. | `hypothesis` |
+
+### What it means for a wallet
+
+Estimates computed from the recorded measurements and from the consensus limits of ZIP 218,
+for a chain whose every block is full: laptop and CI runner, one thread, no batching of the
+hybrid trial, not a phone
+([`docs/measurements/IMPACT.md`](docs/measurements/IMPACT.md), `make impact`).
+
+* **Traffic.** A light wallet would download 1,410 MB of compact data a day where it downloads
+  169 MB today, whether or not anyone pays to a hybrid address (FINDINGS F-09).
+* **Scanning.** Trial-decrypting such a day for one viewing key takes about a minute today
+  (63 s on the i5-8300H) and about 17 minutes as drafted (1,048 s); with the note checks
+  deferred, an experiment that is not in the draft, 115 s (FINDINGS F-05, U-12).
 
 ### Status
 
@@ -97,10 +114,12 @@ for CI in [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md).
 | Transaction format, Sapling, batch scanning | not done; out of scope of this prototype |
 | Cost of one trial decryption, conventional and hybrid, successful and failed ([`crates/xiphos-bench`](crates/xiphos-bench/src/main.rs), `make bench`) | **done**; results in [`docs/measurements/`](docs/measurements/README.md) |
 | Valgrind taint check: Xiphos must be clean, note decryption is recorded ([`crates/xiphos-ct`](crates/xiphos-ct/src/main.rs), `make ct`) | **done**; Xiphos clean on both Kopis backends, results in [`docs/measurements/`](docs/measurements/README.md) |
-| **Experiment, not part of the draft:** note checks moved behind Xiphos's validation, with an authenticated decryption that selects instead of branching ([`deferred.rs`](crates/xiphos-zcash/src/deferred.rs)) | **done**: same answers as the drafted order, clean under Valgrind up to the release of the outcome, measured; no security analysis (FINDINGS U-12) |
-| Findings | eight: five confirmed by tests, three measured; and one measured question to the authors (U-12); see [What was found](#what-was-found) |
+| **Experiment, not part of the draft:** note checks moved behind Xiphos's validation, with an authenticated decryption that selects instead of branching ([`deferred.rs`](crates/xiphos-zcash/src/deferred.rs)) | **done**: same answers as the drafted order on 200,000 generated outputs, clean under Valgrind up to the release of the outcome, measured; no security analysis (FINDINGS U-12) |
+| A day of chain for a scanning wallet: bandwidth and CPU time, computed from the recorded runs and cited consensus limits (`make impact`) | **done**; [`docs/measurements/IMPACT.md`](docs/measurements/IMPACT.md), estimates (FINDINGS F-05, F-09) |
+| Demo: five checked steps, no network (`make demo`) | **done** |
+| Findings | nine: five confirmed by tests, four measured; and one measured question to the authors (U-12); see [What was found](#what-was-found) |
 
-## 3. Submitted version
+### Submitted version
 
 | | |
 |---|---|
@@ -110,50 +129,7 @@ for CI in [`docs/measurements/TABLE.md`](docs/measurements/TABLE.md).
 
 All pinned revisions are listed in [`docs/spec-pin.md`](docs/spec-pin.md).
 
-## 4. Setup and testing
-
-No node, no wallet, no funds and no keys are needed. After the dependencies are downloaded,
-nothing uses the network.
-
-**Requirements:** Linux on x86-64 (the only platform this has been run on), `git`, `make`,
-`bash`, a C compiler, and [`rustup`](https://rustup.rs). Valgrind is needed only for `make ct` and `make kopis-ct`. A ready-made
-environment is described in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)
-(GitHub Codespaces or any Dev Containers client).
-
-```sh
-git clone --recurse-submodules https://github.com/beriktassuly/xiphos-zcash-prototype
-cd xiphos-zcash-prototype
-make toolchain     # once: installs Rust 1.97.0, the version pinned in rust-toolchain.toml
-make check         # everything a reviewer needs; ends with "=== make check: PASS ==="
-```
-
-What `make check` does:
-
-| Step | What it establishes |
-|---|---|
-| `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
-| `sha256sum --check` in `vectors/` | the two vector files are the recorded ones |
-| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says. The failed-trial cost model changes the work and never the answer; the Valgrind log parser reads a sample log correctly. The experimental deferred order gives the same answer as the drafted one on every scenario and note vector, and its selecting AEAD agrees with `chacha20poly1305` on nine lengths and every single-bit change. The hybrid-only Unified Address round-trips through `zcash_address`, has the four recorded lengths, and is rejected where the draft says it must be. The conventional trial decryption written with this repository's classical code, the benchmark's same-code baseline, agrees with `zcash_note_encryption` |
-| `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
-
-Optional:
-
-```sh
-make lint                    # rustfmt and clippy
-make vectors                 # regenerate vectors/ from crates/xiphos-vectors (no change expected)
-make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
-make bench                   # cost of one trial decryption, conventional and hybrid -> artifacts/bench/
-make ct                      # Valgrind: Xiphos (must be clean) and note decryption  -> artifacts/ct/
-make measurements            # regenerate docs/measurements/TABLE.md from the recorded runs
-make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
-make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
-```
-
-CI runs all of the above on every push and keeps the logs of the constant-time check and the
-benchmark as downloadable artifacts
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
-
-## 5. Existing work and AI
+### Work before the event, what was reused, and AI
 
 **Work before the event.** All work in this repository started on 13 December 2026, which the
 event rules allow; the commit history shows what was done when. Nothing was reused from the
@@ -172,7 +148,121 @@ tests, build and CI configuration and documentation from the author's specificat
 author chose the project and its scope, made the design decisions, reviewed every change before
 it was committed, and is responsible for the result. All code was reviewed by the author.
 
-## 6. Privacy and limitations
+## 3. Zcash Integration
+
+This project is protocol work on Zcash itself: it implements two draft ZIPs for the Orchard
+protocol and reports back to their authors.
+
+**What of Zcash is used.**
+
+| Zcash component | Where it comes from | What it does here |
+|---|---|---|
+| Orchard keys, addresses and diversifiers; Ironwood notes (lead byte `0x03`), note commitments, nullifiers, value commitments | the [`orchard`](https://github.com/zcash/orchard) crate at a pinned revision | every note, key and commitment in the tests, vectors and benchmarks is a real Orchard-protocol object; hybrid note encryption is built around them |
+| Note encryption: `esk` derived from `rseed` (ZIP 212), `ock`, `C^out`, trial decryption, batch trial decryption | [`zcash_note_encryption`](https://crates.io/crates/zcash_note_encryption) 0.5.1 with `orchard`'s Ironwood domain | the conventional scheme the draft extends: reference for the tests and baseline for the measurements |
+| Unified Addresses (ZIP 316): F4Jumble, Bech32m, typecode rules | [`zcash_address`](https://crates.io/crates/zcash_address) and `zcash_protocol` | carries the 1,035-byte hybrid receiver; nothing of the container is reimplemented |
+| The draft ZIPs "Xiphos: Diversifiable Kopis" and "Full Post-Quantum Privacy" | `zcash/zips` PR #1499 at the pinned commit | implemented from the text: Xiphos-768, `ivk^X`, the hybrid IVK and receiver, `KDF^XOrchard`, hybrid encryption and decryption |
+| ZIP 218 consensus limits | `zcash/zips` | the load for the day-of-chain estimates |
+
+**Why there are no transactions and no testnet.** The draft does not assign the bundle
+variant identifiers, the branch ID, activation heights or the compact-sync format
+([`draft-str4d-full-pq-privacy.md:447-448`](https://github.com/zcash/zips/blob/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips/draft-str4d-full-pq-privacy.md#L447-L448)),
+and the typecodes used here for the hybrid receiver and IVK are experimental. No node on any
+network would accept or relay a hybrid output, so the cryptography is exercised directly, on
+data shaped as the draft says.
+
+**No real key, nobody's data.** Every key is derived from a fixed public byte pattern or
+label, as in `zcash-test-vectors`; the code never contacts a node, a wallet or a server.
+
+**What stays private in a hybrid note, and who can read it.** These properties come from the
+Zcash protocol and from the draft, not from this code, and neither the draft nor this
+repository claims that the post-quantum part holds: the draft lists its analysis as open.
+
+| Data | Where it is | Who can read it |
+|---|---|---|
+| Recipient address, value, `rseed` and memo | `C^enc`, encrypted under a key derived from both the elliptic-curve shared secret and the Xiphos shared secret | **the holder of the hybrid incoming viewing key**: both halves are needed, neither opens a note alone (tested). The draft's aim is that someone who knows the address and can break the elliptic-curve part still cannot |
+| The same, for the sender looking at its own payment | `C^out`, under the outgoing viewing key | **as drafted, nobody with the outgoing viewing key alone**: it yields `pk_d` and `esk` and the note stays closed (FINDINGS F-03). With `m` added to `C^out`, an experiment that is not in the draft, the key recovers the note |
+| `pk_d` and `esk` | `C^out` | the holder of the outgoing viewing key |
+| `cmx`, nullifier, `ephemeralKey`, `ct_x`, value commitment | the action, in the clear | everyone; they are meant to reveal nothing about the note |
+| That two diversified addresses belong to one key | the two addresses | meant to be nobody without the viewing key. If the same 32-byte secret is also used as a Kopis key, anyone can link them from public values (FINDINGS F-01) |
+
+What depends on this code and not on Zcash: timing. The closure that note decryption hands to
+Xiphos is not constant-time here, which the draft requires
+([Project Limitations](#7-project-limitations), FINDINGS F-06).
+
+## 4. Installation
+
+No node, no wallet, no funds and no keys are needed. After the dependencies are downloaded,
+nothing uses the network.
+
+**Requirements:** Linux on x86-64 (the only platform this has been run on), `git`, `make`,
+`bash`, a C compiler, and [`rustup`](https://rustup.rs). Valgrind is needed only for `make ct` and `make kopis-ct`. A ready-made
+environment is described in [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json)
+(GitHub Codespaces or any Dev Containers client).
+
+```sh
+git clone --recurse-submodules https://github.com/beriktassuly/xiphos-zcash-prototype
+cd xiphos-zcash-prototype
+make toolchain     # once: installs Rust 1.97.0, the version pinned in rust-toolchain.toml
+```
+
+## 5. Running the Project
+
+```sh
+make demo          # the prototype in five checked steps; see section 8
+```
+
+Everything else the project produces is a file that a command regenerates:
+
+```sh
+make vectors                 # vectors/ from crates/xiphos-vectors (no change expected)
+make impact                  # docs/measurements/IMPACT.md: a day of chain for a wallet
+make measurements            # docs/measurements/TABLE.md from the recorded runs
+make bench                   # cost of one trial decryption, conventional and hybrid -> artifacts/bench/
+make ct                      # Valgrind: Xiphos (must be clean) and note decryption  -> artifacts/ct/
+make kopis-ct                # Valgrind: Kopis constant-time baseline -> artifacts/ct/
+make kopis-bench             # Kopis-768 benchmark baseline          -> artifacts/bench/
+```
+
+To use the code as a library, start from [`crates/xiphos`](crates/xiphos/src/kem.rs) (the KEM)
+and [`crates/xiphos-zcash`](crates/xiphos-zcash/src/lib.rs) (keys, receivers, note
+encryption); the test vectors and their format are described in
+[`vectors/README.md`](vectors/README.md).
+
+## 6. Testing
+
+```sh
+make check         # everything a reviewer needs; ends with "=== make check: PASS ==="
+```
+
+What `make check` does:
+
+| Step | What it establishes |
+|---|---|
+| `scripts/check-vendor.sh` | `vendor/kopis` is exactly the recorded 54 files |
+| `sha256sum --check` in `vectors/` | the two vector files are the recorded ones |
+| `cargo test --locked --workspace` | Kopis-512/768/1024 reproduce every vector of both vector sets: 8 honest, 6 tampered and 11 malformed vectors per set and parameter set, with the C2SP/CCTV files pinned by SHA-256; Kopis-768 has the key and ciphertext sizes the draft assumes. Xiphos-768: round trips over 64 key/diversifier pairs; the ciphertext equals the Kopis ciphertext for the same inputs while the key differs; 670 single-bit modifications of one ciphertext are all rejected, with an honest closure and with one that accepts anything; a ciphertext is bound to its diversified key. The vector file is byte-for-byte what its generator produces, and each of its 26 vectors behaves as it says through both decapsulation entry points. One 32-byte secret used both as a Kopis key and as a Xiphos key makes its diversified keys linkable from public values (finding F-01). Hybrid notes: `ivk^X` and `KDF^XOrchard` equal the drafted hashes written out independently; the recomputed key agreement and internal full viewing key agree with `orchard`; receivers are 1,035 bytes and parse back; notes round-trip in both scopes; neither half of the key opens a note alone; conventional trial decryption does not recognise a hybrid output; ten kinds of tampering are rejected; a receiver with mismatched halves gives a note that decrypts and is then rejected by Xiphos (F-04). Outgoing recovery: fails as drafted, succeeds given `m`, succeeds with `m` in `C^out` (F-03). The hybrid vector file is what its generator produces and each of its 22 vectors behaves as it says. The failed-trial cost model changes the work and never the answer; the Valgrind log parser reads a sample log correctly. The experimental deferred order gives the same answer as the drafted one on every scenario and note vector, and its selecting AEAD agrees with `chacha20poly1305` on nine lengths and every single-bit change. The hybrid-only Unified Address round-trips through `zcash_address`, has the four recorded lengths, and is rejected where the draft says it must be. The conventional trial decryption written with this repository's classical code, the benchmark's same-code baseline, agrees with `zcash_note_encryption`. The drafted and the deferred order give the same answer on 1,000 generated outputs, covering every place a trial can stop. The compact forms of an action are 148 and 1,236 bytes by serialization. The demo runs and each of its checks holds. `docs/measurements/IMPACT.md` is what its generator prints |
+| `cargo test … vendor/kopis … known_answer_tests` | upstream's own known-answer tests pass on the vendored copy |
+
+More:
+
+```sh
+make lint                    # rustfmt and clippy
+make diff-orders             # drafted order against deferred order on 200,000 generated outputs
+make vendor-check-upstream   # network: vendor/kopis equals upstream kopis-rs at the pinned commit
+```
+
+The test for finding F-02 alone:
+
+```sh
+cargo test --locked -p xiphos-vectors --test hybrid_vectors \
+    the_after_note_vector_is_a_well_formed_note_that_xiphos_rejects
+```
+
+CI runs `make lint`, `make check`, `make demo`, `make diff-orders`, the vendor comparison, the Valgrind checks and the benchmark on every push and keeps the logs of the constant-time check and the
+benchmark as downloadable artifacts
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+## 7. Project Limitations
 
 **What the project handles.** Only public data: published test vectors and keys derived from
 fixed public test patterns and labels. The hybrid vector file contains viewing keys of such
@@ -231,3 +321,61 @@ This repository makes no such claim either.
   compiled instructions, is skipped for Kopis and has no counterpart for Xiphos here.
 * Benchmarks from CI runners are noisy and are an order of magnitude at best.
 * The drafts may change. Everything here is tied to the commit named above.
+* The day-of-chain figures ([`docs/measurements/IMPACT.md`](docs/measurements/IMPACT.md)) are
+  estimates: recorded per-trial times multiplied by the largest load the consensus rules
+  allow, on a laptop and a CI runner, one thread, with no batching of the hybrid trial. They
+  are not measurements of a wallet or of a phone, and no figure for the real load is given.
+* That the drafted and the deferred order agree on generated outputs is functional agreement.
+  It is not a security argument.
+
+## 8. Demo
+
+**Video (up to 3 minutes):** _link to be added before submission._
+
+```sh
+make demo
+```
+
+No network, no chain, no funds. Each line marked `ok` is a check made while the demo runs;
+if one fails it prints `FAIL` and the command exits with an error. Expected output (the
+addresses are shortened by the demo; the three timings are a quick estimate that changes
+from run to run and are shown here as `NN`; the recorded figures are in
+[`docs/measurements/TABLE.md`](docs/measurements/TABLE.md)):
+
+```text
+Xiphos and hybrid Orchard note encryption: the prototype in five steps
+Draft: zcash/zips pull request #1499 at b31d2534. No network, no chain, no funds.
+All keys come from fixed public byte patterns (test accounts 7, 8 and 9).
+
+[1/5] Addresses (ZIP 316 containers from the zcash_address crate)
+  hybrid-only Unified Address    u1pxn8aef953y5...awe7kk   1,700 characters
+  Orchard-only Unified Address   u1u4zdvtcrjt4c...wfnmrq   106 characters
+  ok    the hybrid address decodes back to the same 1,035-byte receiver
+  ok    it is more than ten times as long as today's (FINDINGS F-08)
+
+[2/5] Encrypt a note to that address, then scan for it
+  Ironwood note of 50,000 zatoshi with a 512-byte memo; the output carries a 1,088-byte ct_x
+  ok    the owner's incoming viewing key finds it: value, memo and address match
+  ok    another account's key finds nothing
+
+[3/5] The sender looks at its own payment with the outgoing viewing key (F-03)
+  ok    as drafted: the key opens C^out and gets pk_d and esk, as it does today
+  ok    as drafted: that does not open the note; its key also needs the Xiphos secret
+  ok    EXPERIMENT, not in the draft: with m added to C^out (+32 bytes) the key recovers it
+
+[4/5] An output whose decryption succeeds and which Xiphos rejects (F-02)
+  the sender flips one bit of ct_x and seals the note under the key that goes with it
+  ok    the closure is handed exactly the key the sender used
+  ok    under that key the note is authentic and complete
+  ok    Xiphos rejects it after the closure succeeded: the wallet sees no payment
+  ok    EXPERIMENT, not in the draft: the deferred order rejects it as well
+
+[5/5] What a trial decryption that fails costs (quick estimate, this machine)
+  today: a conventional output, this repository's code       NN us
+  as drafted, failing closure does the remaining steps       NN us    NN.N x
+  EXPERIMENT, not in the draft: note checks deferred         NN us    NN.N x
+  (release build, one thread, N/N/N calls; exact numbers: docs/measurements/TABLE.md)
+  ok    the drafted failure path did its full work and costs more than today's
+
+All 5 steps passed (12 checks).
+```

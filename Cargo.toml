@@ -6,6 +6,7 @@ members = [
     "crates/xiphos-vectors",
     "crates/xiphos-bench",
     "crates/xiphos-ct",
+    "crates/xiphos-demo",
 ]
 # `vendor/kopis` keeps upstream's own manifest unchanged (it is a workspace root with its
 # constant-time harness as a member), so it stays outside this workspace and is consumed as a

@@ -385,3 +385,26 @@ fn dummy_work_changes_nothing_but_the_work() {
         }
     }
 }
+
+/// The compact forms, by serialization: 148 bytes for a conventional action, as
+/// `orchard::note_encryption::CompactAction` holds it, and 1,236 bytes for an action of the
+/// new bundle variant (F:441-443).
+#[test]
+fn compact_sizes() {
+    let s = scenario(0);
+    let conventional = s.output.compact_conventional();
+    let hybrid = s.output.compact_hybrid();
+    assert_eq!(conventional.len(), 148);
+    assert_eq!(hybrid.len(), 1236);
+    assert_eq!(hybrid.len() - conventional.len(), CT_X_SIZE);
+
+    // The conventional form is the four fields of orchard's compact action.
+    assert_eq!(conventional[..32], s.output.nf_old);
+    assert_eq!(conventional[32..64], s.output.cmx);
+    assert_eq!(conventional[64..96], s.output.ephemeral_key);
+    assert_eq!(conventional[96..], s.output.enc_ciphertext[..52]);
+    // The hybrid form inserts ct_x after ephemeralKey and changes nothing else.
+    assert_eq!(hybrid[..96], conventional[..96]);
+    assert_eq!(hybrid[96..96 + CT_X_SIZE], s.output.ct_x);
+    assert_eq!(hybrid[96 + CT_X_SIZE..], conventional[96..]);
+}

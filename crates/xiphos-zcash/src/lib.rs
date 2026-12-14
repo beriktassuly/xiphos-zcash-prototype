@@ -82,7 +82,7 @@ pub use keys::{
 pub use note_encryption::{
     DecryptedNote, ENC_CIPHERTEXT_SIZE, EncryptError, FailureWork, HybridOutput, MEMO_SIZE,
     NoteCiphertext, OUT_CIPHERTEXT_SIZE, encrypt_note, encrypt_outgoing,
-    encrypt_outgoing_unrecoverable,
+    encrypt_outgoing_unrecoverable, note_plaintext, seal_plaintext_unchecked,
 };
 pub use receiver::{
     HYBRID_ORCHARD_IVK_TYPECODE, HYBRID_ORCHARD_RECEIVER_SIZE, HYBRID_ORCHARD_RECEIVER_TYPECODE,
