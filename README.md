@@ -1,9 +1,38 @@
 # xiphos-zcash-prototype
 
-An independent implementation, test vectors and measurements for two draft ZIPs:
-**"Xiphos: Diversifiable Kopis"** and **"Full Post-Quantum Privacy"**
-([zcash/zips PR #1499](https://github.com/zcash/zips/pull/1499), commit
-[`b31d2534`](https://github.com/zcash/zips/tree/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips)).
+[![ci](https://github.com/beriktassuly/xiphos-zcash-prototype/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/beriktassuly/xiphos-zcash-prototype/actions/workflows/ci.yml?query=branch%3Amain)
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/beriktassuly/xiphos-zcash-prototype)
+
+**The problem.** Two draft ZIPs, **"Xiphos: Diversifiable Kopis"** and **"Full Post-Quantum
+Privacy"** ([zcash/zips PR #1499](https://github.com/zcash/zips/pull/1499), commit
+[`b31d2534`](https://github.com/zcash/zips/tree/b31d2534e9d2c3deb490affe4e124398962ae8bf/zips)),
+add a post-quantum KEM to Zcash note encryption; they have no reference implementation and
+ask for independent test vectors.
+
+**What this is.** An independent Rust implementation written from the draft text, 48 JSON
+test vectors, measurements recorded on three machines, and nine findings for the draft's authors.
+
+**Try it** (no node, no funds, no keys; Linux x86-64, or the Codespaces button above):
+
+```sh
+git clone --recurse-submodules https://github.com/beriktassuly/xiphos-zcash-prototype
+cd xiphos-zcash-prototype
+make toolchain     # once: downloads Rust 1.97.0
+make demo          # five checked steps; the first build compiles for a minute or two, then it runs in seconds
+```
+
+**Three results.**
+
+* **Cost (F-05).** A trial decryption that fails costs, as drafted, 13 times what it costs
+  today with the same classical code. Estimated for a day of full blocks and one viewing key,
+  on a laptop, one thread: about 80 seconds today, about 17 minutes as drafted.
+* **Traffic (F-09).** The compact data a light wallet downloads grows from 148 to 1,236 bytes
+  per action, hybrid or not: 1,410 MB a day of full blocks where it is 169 MB today.
+* **Recovery (F-03).** As drafted, a sender cannot recover its own hybrid note with the
+  outgoing viewing key; 32 more bytes in `C^out`, an experiment, restore that.
+
+**Contribution.** The findings are published as a review on the draft:
+[zcash/zips#1499, review 6321722969](https://github.com/zcash/zips/pull/1499#pullrequestreview-6321722969).
 
 > **Research prototype. No security claim.** The drafts themselves state that Xiphos and the
 > hybrid KDF have not been analysed. Nothing here touches a network or real funds, and no key
@@ -94,9 +123,10 @@ hybrid trial, not a phone
 
 * **Traffic.** A light wallet would download 1,410 MB of compact data a day where it downloads
   169 MB today, whether or not anyone pays to a hybrid address (FINDINGS F-09).
-* **Scanning.** Trial-decrypting such a day for one viewing key takes about a minute today
-  (63 s on the i5-8300H) and about 17 minutes as drafted (1,048 s); with the note checks
-  deferred, an experiment that is not in the draft, 115 s (FINDINGS F-05, U-12).
+* **Scanning.** Trial-decrypting such a day for one viewing key takes about 80 seconds with
+  the same classical code (79.7 s on the i5-8300H; 63 s through `orchard`'s batch interface)
+  and about 17 minutes as drafted (1,048 s); with the note checks deferred, an experiment that
+  is not in the draft, 115 s (FINDINGS F-05, U-12).
 
 ### Status
 
@@ -189,6 +219,36 @@ What depends on this code and not on Zcash: timing. The closure that note decryp
 Xiphos is not constant-time here, which the draft requires
 ([Project Limitations](#7-project-limitations), FINDINGS F-06).
 
+### Who must be trusted
+
+Nothing here should be trusted with funds. For the results to mean what they say, a reader
+relies on the following, none of which this repository establishes:
+
+* **The draft's own security analysis, which is open.** The Xiphos draft says the security of
+  its composition "has not been established" (`draft-str4d-xiphos.md:107-111`, `289-293`); the
+  hybrid KDF "has not received security analysis" (`draft-str4d-full-pq-privacy.md:243`), and
+  independent analysis is the first of the draft's open issues (`:511-513`). This repository
+  implements and measures; it proves nothing.
+* **The hardness assumption under Kopis.** Kopis is built on Module Learning with Rounding
+  (Basso and Rosenberg, ePrint 2026/2268), and Xiphos "does not inherit Kopis's IND-CCA
+  security claim" (`draft-str4d-xiphos.md:291-292`). What the unlinkability of diversified
+  keys reduces to is an open question here (FINDINGS U-06).
+* **The Kopis implementation.** Xiphos is built on a vendored copy of `kopis-rs`. Its formal
+  verification against the Lean specification is the work of its authors (see "Formal
+  verification" in [`vendor/kopis/README.md`](vendor/kopis/README.md)) and was not repeated
+  here, neither for the copy patched in this repository
+  ([`patches/kopis/0001-hazmat.patch`](patches/kopis/0001-hazmat.patch)) nor for the Xiphos
+  code on top of it. `make check` only confirms that the vendored files are the recorded
+  ones; `make vendor-check-upstream` that they are upstream plus that patch.
+* **Timing.** Xiphos itself shows no secret-dependent branch or memory access under Valgrind
+  here, but the closure that note decryption hands to it is not constant-time, which the
+  draft requires: 36 sites, in `orchard` and `sinsemilla` (FINDINGS F-06, `make ct`,
+  [`docs/measurements/`](docs/measurements/)).
+* **This code, which nobody has audited.** One author, no external review of the code. The
+  test vectors are generated by the implementation they test; no second implementation of
+  Xiphos exists to compare with, so agreement with them shows consistency with this reading
+  of the draft, not correctness of the draft or of the reading.
+
 ## 4. Installation
 
 No node, no wallet, no funds and no keys are needed. After the dependencies are downloaded,
@@ -204,6 +264,12 @@ git clone --recurse-submodules https://github.com/beriktassuly/xiphos-zcash-prot
 cd xiphos-zcash-prototype
 make toolchain     # once: installs Rust 1.97.0, the version pinned in rust-toolchain.toml
 ```
+
+**How long it takes.** `make toolchain` downloads the compiler. The first build then
+downloads and compiles the dependencies: for `make demo` about a minute of compiling (60 s
+on the 2-vCPU development VM), for `make check` from a clean clone 3 to 5 minutes on the
+i5-8300H laptop (3 min 15 s recorded there at an earlier commit). After that nothing is
+downloaded again.
 
 ## 5. Running the Project
 
@@ -233,6 +299,11 @@ encryption); the test vectors and their format are described in
 ```sh
 make check         # everything a reviewer needs; ends with "=== make check: PASS ==="
 ```
+
+**How long it takes.** From a clean clone, 3 to 5 minutes on the i5-8300H laptop, most of it
+compiling (3 min 15 s recorded there at an earlier commit, before the comparison of the two
+decryption orders was added). A repeat run takes about 40 seconds on the development VM;
+`make diff-orders` about two minutes there.
 
 What `make check` does:
 
@@ -327,6 +398,16 @@ This repository makes no such claim either.
   are not measurements of a wallet or of a phone, and no figure for the real load is given.
 * That the drafted and the deferred order agree on generated outputs is functional agreement.
   It is not a security argument.
+
+**What's next.**
+
+* The authors' response to the review on the pull request, and a re-check of every finding
+  against the next revision of the drafts (FINDINGS U-11).
+* A batched hybrid trial decryption, so that the draft rows can be set against today's batch
+  row on equal terms (FINDINGS F-05).
+* Sapling, which the draft covers and this prototype does not.
+* The vectors in the format of `zcash-test-vectors`, if the authors say that is what they
+  need.
 
 ## 8. Demo
 
