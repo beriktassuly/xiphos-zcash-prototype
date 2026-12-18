@@ -34,6 +34,8 @@ make demo          # five checked steps; the first build compiles for a minute o
 **Contribution.** The findings are published as a review on the draft:
 [zcash/zips#1499, review 6321722969](https://github.com/zcash/zips/pull/1499#pullrequestreview-6321722969).
 
+**Demo video (2:40):** <https://www.youtube.com/watch?v=AK7MvDI2pRg>
+
 > **Research prototype. No security claim.** The drafts themselves state that Xiphos and the
 > hybrid KDF have not been analysed. Nothing here touches a network or real funds, and no key
 > in this repository protects anything.
@@ -161,9 +163,10 @@ All pinned revisions are listed in [`docs/spec-pin.md`](docs/spec-pin.md).
 
 ### Work before the event, what was reused, and AI
 
-**Work before the event.** All work in this repository started on 13 December 2026, which the
-event rules allow; the commit history shows what was done when. Nothing was reused from the
-author's earlier projects.
+**Work before the event.** Everything here, the code, tests, vectors, measurements, documents
+and the demo video, was built before the event, from 13 to 18 December 2026, which the event
+rules allow; the project is submitted during Build Weekend. The commit history shows what was
+done when. Nothing was reused from the author's earlier projects.
 
 **Third-party code and data.** The Kopis KEM is the vendored `kopis-rs` crate by Michael
 Rosenberg (MIT OR Apache-2.0) with one additive patch that exports the internal functions
@@ -411,7 +414,8 @@ This repository makes no such claim either.
 
 ## 8. Demo
 
-**Video (up to 3 minutes):** _link to be added before submission._
+**Video (2:40):** <https://www.youtube.com/watch?v=AK7MvDI2pRg>. It runs the steps below
+and shows the measurements and findings; chapters are in the video description.
 
 ```sh
 make demo
